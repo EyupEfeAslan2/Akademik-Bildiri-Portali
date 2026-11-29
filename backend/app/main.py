@@ -12,7 +12,7 @@ import time
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
-from . import routes_t1
+from . import routes_t1, routes_t2
 from .db import get_conn
 
 app = FastAPI(title="Academic Paper Review Portal")
@@ -37,7 +37,7 @@ def health():
 
 
 app.include_router(routes_t1.router)     # Eyup:   accounts, submission
-# app.include_router(routes_t2.router)   # Kadir:  conference, assignment
+app.include_router(routes_t2.router)   # Kadir:  conference, assignment
 # app.include_router(routes_t3.router)   # Sidney: review
 # app.include_router(routes_t4.router)   # Selim:  decision
 

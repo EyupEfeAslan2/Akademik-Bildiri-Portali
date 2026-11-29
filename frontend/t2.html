@@ -1,0 +1,880 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Conference Administration | T2</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        :root {
+            color-scheme: dark;
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --border: #334155;
+            --accent: #3b82f6;
+            --text: #e2e8f0;
+            --muted: #94a3b8;
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: Arial, sans-serif;
+        }
+
+        header {
+            padding: 22px;
+            background: #111827;
+            border-bottom: 1px solid var(--border);
+        }
+
+        header h2 {
+            margin: 0 0 8px;
+        }
+
+        small, .muted {
+            color: var(--muted);
+        }
+
+        .layout {
+            display: grid;
+            grid-template-columns: 230px minmax(0, 1fr);
+            min-height: 90vh;
+        }
+
+        nav {
+            background: #111827;
+            padding: 16px;
+        }
+
+        nav button {
+            width: 100%;
+            text-align: left;
+            margin-bottom: 10px;
+            background: var(--panel);
+        }
+
+        nav button.active {
+            background: var(--accent);
+        }
+
+        main {
+            padding: 25px;
+            min-width: 0;
+        }
+
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 18px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(240px, 1fr));
+            gap: 16px;
+        }
+
+        h3 {
+            margin-top: 0;
+        }
+
+        label {
+            display: block;
+            margin: 12px 0 5px;
+        }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 10px;
+            background: var(--bg);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+        }
+
+        input[type="checkbox"] {
+            width: auto;
+        }
+
+        button {
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            padding: 10px 15px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        button:hover {
+            filter: brightness(1.15);
+        }
+
+        button:disabled {
+            opacity: .5;
+            cursor: wait;
+        }
+
+        section[hidden] {
+            display: none;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin-top: 12px;
+        }
+
+        th, td {
+            padding: 12px;
+            border-bottom: 1px solid var(--border);
+            text-align: left;
+            white-space: nowrap;
+        }
+
+        th {
+            color: #93c5fd;
+        }
+
+        pre {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        #message {
+            padding: 12px;
+            border-radius: 6px;
+            background: var(--panel);
+            margin: 15px 0;
+        }
+
+        #message.error {
+            color: #fca5a5;
+        }
+
+        #message.success {
+            color: #86efac;
+        }
+
+        @media (max-width: 760px) {
+            .layout {
+                grid-template-columns: 1fr;
+            }
+
+            main {
+                padding: 12px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h2>Academic Paper Review Portal</h2>
+    <small>G2 — Konferans ve Hakem Atama Yönetimi</small>
+    <p>
+        <a href="index.html" style="color:#93c5fd">
+            Ana sayfaya dön
+        </a>
+    </p>
+</header>
+
+<div class="layout">
+
+<nav>
+    <button data-tab="conferences" class="active">
+        Konferanslar
+    </button>
+
+    <button data-tab="committee">
+        Komite ve Davetler
+    </button>
+
+    <button data-tab="assignments">
+        Bildiriler ve Atamalar
+    </button>
+
+    <button data-tab="policies">
+        Politikalar ve Son Tarihler
+    </button>
+
+    <button data-tab="reports">
+        Raporlar
+    </button>
+</nav>
+
+<main>
+
+    <div class="card">
+        <h3>Çalışma Bağlamı</h3>
+
+        <p class="muted">
+            Konferans yönetim paneli.
+            İşlemler mevcut kullanıcı oturumuyla yapılır.
+        </p>
+
+        <div class="grid">
+            
+
+            <div>
+                <label for="conferenceId">Konferans ID</label>
+                <input id="conferenceId" type="number" min="1">
+            </div>
+
+            <div>
+                <label for="submissionId">Bildiri ID</label>
+                <input id="submissionId" type="number" min="1">
+            </div>
+
+            <div>
+                <label for="trackId">İzlek ID</label>
+                <input id="trackId" type="number" min="1">
+            </div>
+        </div>
+    </div>
+
+    <div id="message" role="status">
+        Bir işlem seçin.
+    </div>
+
+
+    <!-- 1. CONFERENCES -->
+    <section id="conferences">
+
+        <div class="card">
+            <h3>Konferans Yönetimi</h3>
+
+            <button data-action="listConferences">
+                Konferansları Listele
+            </button>
+
+            <button data-action="conferenceDetails">
+                Konferans Detayları
+            </button>
+        </div>
+
+        <form class="card" data-action="createConference">
+            <h3>Yeni Konferans Oluştur</h3>
+
+            <label>Konferans adı</label>
+            <input name="name" required>
+
+            <label>Yıl</label>
+            <input name="year" type="number"
+                   value="2026" min="1" max="9999" required>
+
+            <label>İzlekler (virgülle ayırın)</label>
+            <input name="tracks"
+                   placeholder="AI, Software Engineering"
+                   required>
+
+            <label>Puanlama ölçütleri (virgülle ayırın)</label>
+            <input name="criteria"
+                   value="Originality, Technical Quality"
+                   required>
+
+            <button type="submit">
+                Konferans Oluştur
+            </button>
+        </form>
+
+    </section>
+
+
+    <!-- 2. COMMITTEE -->
+    <section id="committee" hidden>
+
+        <div class="card">
+            <h3>Komite Üyeleri</h3>
+
+            <button data-action="listMembers">
+                Üyeleri Listele
+            </button>
+        </div>
+
+        <form class="card" data-action="searchPeople">
+            <h3>Araştırmacı Ara</h3>
+
+            <input name="q"
+                   placeholder="Ad, ORCID veya e-posta"
+                   minlength="2" required>
+
+            <button type="submit">Ara</button>
+        </form>
+
+        <form class="card" data-action="inviteMember">
+            <h3>Üye Davet Et</h3>
+
+            <label>Kişi ID</label>
+            <input name="person_id" type="number"
+                   min="1" required>
+
+            <label>Rol</label>
+            <select name="role">
+                <option value="REVIEWER">Hakem</option>
+                <option value="CHAIR">Eş başkan</option>
+            </select>
+
+            <label>Geçerlilik süresi (saat)</label>
+            <input name="valid_hours" type="number"
+                   value="72" min="1" max="720" required>
+
+            <button type="submit">Davet Oluştur</button>
+        </form>
+
+        <form class="card" data-action="respondInvitation">
+            <h3>Daveti Yanıtla</h3>
+
+            <p class="muted">
+                Daveti yanıtlamak için davet edilen hesapla giriş yapın.
+            </p>
+
+            <label>Davet belirteci</label>
+            <input name="token" type="password"
+                   autocomplete="off" required>
+
+            <label>Yanıt</label>
+            <select name="accept">
+                <option value="true">Kabul et</option>
+                <option value="false">Reddet</option>
+            </select>
+
+            <button type="submit">Yanıtı Kaydet</button>
+        </form>
+
+    </section>
+
+
+    <!-- 3. ASSIGNMENTS -->
+    <section id="assignments" hidden>
+
+        <div class="card">
+            <h3>Bildiri ve Atama Listeleri</h3>
+
+            <button data-action="listSubmissions">
+                Bildirileri Listele
+            </button>
+
+            <button data-action="listAssignments">
+                Atamaları Listele
+            </button>
+        </div>
+
+        <form class="card" data-action="eligibleReviewers">
+            <h3>Uygun Hakemleri Bul</h3>
+
+            <label>Değerlendirme turu</label>
+            <select name="round">
+                <option value="1">1. Tur</option>
+                <option value="2">2. Tur</option>
+            </select>
+
+            <button type="submit">
+                Uygun Hakemleri Listele
+            </button>
+        </form>
+
+        <form class="card" data-action="assignReviewer">
+            <h3>Hakem Ata</h3>
+
+            <label>Hakem ID</label>
+            <input name="reviewer_id"
+                   type="number" min="1" required>
+
+            <label>Tur</label>
+            <select name="round">
+                <option value="1">1. Tur</option>
+                <option value="2">2. Tur</option>
+            </select>
+
+            <label>
+                <input name="is_additional" type="checkbox">
+                Ek değerlendirme
+            </label>
+
+            <label>Ek değerlendirme gerekçesi</label>
+            <textarea name="reason" rows="3"></textarea>
+
+            <button type="submit">Hakemi Ata</button>
+        </form>
+
+    </section>
+
+
+    <!-- 4. POLICY AND DEADLINES -->
+    <section id="policies" hidden>
+
+        <div class="card">
+            <h3>Politika Yönetimi</h3>
+
+            <button data-action="getPolicy">
+                Güncel Politika
+            </button>
+
+            <button data-action="policyHistory">
+                Politika Geçmişi
+            </button>
+        </div>
+
+        <form class="card" data-action="updatePolicy">
+            <h3>Politikayı Güncelle</h3>
+
+            <div class="grid">
+                <div>
+                    <label>K — Hakem sayısı</label>
+                    <input name="k" type="number"
+                           value="3" min="1" required>
+                </div>
+
+                <div>
+                    <label>L — Azami iş yükü</label>
+                    <input name="l" type="number"
+                           value="5" min="1" required>
+                </div>
+
+                <div>
+                    <label>N — Ortak yayın süresi</label>
+                    <input name="n" type="number"
+                           value="3" min="0" required>
+                </div>
+
+                <div>
+                    <label>Azami revizyon</label>
+                    <input name="max_revision_rounds"
+                           type="number" value="1"
+                           min="0" max="1" required>
+                </div>
+            </div>
+
+            
+            <div class="grid">
+                <div>
+                    <label>Ek süre (dakika)</label>
+                    <input name="grace_minutes"
+                           type="number" min="0"
+                           placeholder="Boşsa önceki değer korunur">
+                </div>
+
+                <div>
+                    <label>Azami PDF boyutu (MB)</label>
+                    <input name="max_pdf_mb"
+                           type="number" min="1"
+                           placeholder="Boşsa önceki değer korunur">
+                </div>
+            </div>
+
+            <button type="submit">Politikayı Kaydet</button>
+        </form>
+
+        <form class="card" data-action="setDeadline">
+            <h3>Son Tarih Belirle veya Uzat</h3>
+
+            <label>Son tarih türü</label>
+            <select name="deadline_type">
+                <option value="SUBMISSION">Gönderim</option>
+                <option value="REVIEW">Değerlendirme</option>
+                <option value="REVISION">Revizyon</option>
+                <option value="CAMERA_READY">Son sürüm</option>
+            </select>
+
+            <label>Yeni tarih ve saat</label>
+            <input name="due_at"
+                   type="datetime-local" required>
+
+            <button type="submit">Son Tarihi Kaydet</button>
+
+            <button type="button" data-action="getDeadlines">
+                Güncel Son Tarihler
+            </button>
+        </form>
+
+    </section>
+
+
+    <!-- 5. REPORTS -->
+    <section id="reports" hidden>
+
+        <div class="card">
+            <h3>Konferans Raporları</h3>
+
+            <button data-action="workload">
+                Hakem İş Yükleri
+            </button>
+
+            <button data-action="deadlineHistory">
+                Son Tarih Geçmişi
+            </button>
+        </div>
+
+        <form class="card" data-action="underReviewed">
+            <h3>Eksik Değerlendirmeler</h3>
+
+            <label>Tur</label>
+            <select name="round">
+                <option value="1">1. Tur</option>
+                <option value="2">2. Tur</option>
+            </select>
+
+            <button type="submit">Raporu Getir</button>
+        </form>
+
+    </section>
+
+
+    <div class="card">
+        <h3>İşlem Sonuçları</h3>
+
+        <div id="output" class="table-wrap">
+            Henüz sonuç bulunmuyor.
+        </div>
+    </div>
+
+</main>
+</div>
+
+<script>
+    if (!sessionStorage.getItem("token")) {
+        location.replace("login.html");
+    }
+    
+    const $ = id => document.getElementById(id);
+
+    const output = $("output");
+    const message = $("message");
+
+    // Read a positive integer from the context panel.
+    function readId(id) {
+        const value = Number($(id).value);
+
+        if (!Number.isSafeInteger(value) || value <= 0) {
+            throw new Error(
+                `${id} alanına geçerli bir ID girin.`
+            );
+        }
+
+        return value;
+    }
+
+    const conference = () =>
+        `/conferences/${readId("conferenceId")}`;
+
+    const submission = () =>
+        `/submissions/${readId("submissionId")}`;
+
+    const track = () =>
+        `/tracks/${readId("trackId")}`;
+
+
+    // API communication
+    async function api(path, method = "GET", body) {
+        const response = await fetch(`/t2${path}`, {
+            method,
+            cache: "no-store",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + sessionStorage.getItem("token")
+            },
+            body: body === undefined
+                ? undefined
+                : JSON.stringify(body)
+        });
+
+        const data = await response.json().catch(() => null);
+
+        if (response.status === 401) {
+            sessionStorage.removeItem("token");
+            location.replace("login.html");
+            throw new Error("Lütfen oturum açın.");
+        }
+
+        if (!response.ok) {
+            const detail = data?.detail;
+
+            throw new Error(
+                typeof detail === "string"
+                    ? detail
+                    : JSON.stringify(
+                        detail ?? `HTTP ${response.status}`
+                    )
+            );
+        }
+
+        return data;
+    }
+
+
+    // Safe output rendering (no innerHTML)
+    function render(data) {
+        output.replaceChildren();
+
+        if (!Array.isArray(data)) {
+            const pre = document.createElement("pre");
+            pre.textContent = JSON.stringify(data, null, 2);
+            output.append(pre);
+            return;
+        }
+
+        if (data.length === 0) {
+            output.textContent = "Kayıt bulunamadı.";
+            return;
+        }
+
+        const keys = Object.keys(data[0]);
+
+        const table = document.createElement("table");
+        const head = table.createTHead().insertRow();
+
+        keys.forEach(key => {
+            const th = document.createElement("th");
+            th.textContent = key;
+            head.append(th);
+        });
+
+        const body = table.createTBody();
+
+        data.forEach(item => {
+            const row = body.insertRow();
+
+            keys.forEach(key => {
+                const value = item[key];
+
+                row.insertCell().textContent =
+                    value === null || value === undefined
+                        ? "-"
+                        : typeof value === "object"
+                            ? JSON.stringify(value)
+                            : String(value);
+            });
+        });
+
+        output.append(table);
+    }
+
+
+    // Navigation
+    document.querySelectorAll("[data-tab]").forEach(button => {
+        button.addEventListener("click", () => {
+            document.querySelectorAll("main section")
+                .forEach(section => {
+                    section.hidden =
+                        section.id !== button.dataset.tab;
+                });
+
+            document.querySelectorAll("[data-tab]")
+                .forEach(item => {
+                    item.classList.toggle(
+                        "active", item === button
+                    );
+                });
+
+            output.textContent = "Henüz sonuç bulunmuyor.";
+            message.textContent = "Bir işlem seçin.";
+            message.className = "";
+        });
+    });
+
+
+    // All 19 backend endpoint operations
+    const actions = {
+        listConferences: () =>
+            api("/conferences"),
+
+        conferenceDetails: () =>
+            api(conference()),
+
+        createConference: async f => {
+            const split = value => String(value)
+                .split(",")
+                .map(x => x.trim())
+                .filter(Boolean);
+
+            const result = await api("/conferences", "POST", {
+                name: f.get("name"),
+                year: Number(f.get("year")),
+                tracks: split(f.get("tracks")),
+                criteria: split(f.get("criteria")).map(name => ({
+                    name,
+                    min_score: 1,
+                    max_score: 5
+                }))
+            });
+
+            $("conferenceId").value = result.conference_id;
+            return result;
+        },
+
+        listMembers: () =>
+            api(`${conference()}/members`),
+
+        searchPeople: f =>
+            api(
+                `${conference()}/people/search?q=${
+                    encodeURIComponent(f.get("q"))
+                }`
+            ),
+
+        inviteMember: f =>
+            api(`${conference()}/invitations`, "POST", {
+                person_id: Number(f.get("person_id")),
+                role: f.get("role"),
+                valid_hours: Number(f.get("valid_hours"))
+            }),
+
+        respondInvitation: f =>
+            api("/invitations/respond", "POST", {
+                conference_id: readId("conferenceId"),
+                token: f.get("token"),
+                accept: f.get("accept") === "true"
+            }),
+
+        listSubmissions: () =>
+            api(`${conference()}/submissions`),
+
+        listAssignments: () =>
+            api(`${submission()}/assignments`),
+
+        eligibleReviewers: f =>
+            api(
+                `${submission()}/eligible-reviewers?round=${
+                    Number(f.get("round"))
+                }`
+            ),
+
+        assignReviewer: f =>
+            api(`${submission()}/assignments`, "POST", {
+                reviewer_id: Number(f.get("reviewer_id")),
+                round: Number(f.get("round")),
+                is_additional: f.has("is_additional"),
+                reason: f.get("reason")?.trim() || null
+            }),
+
+        getPolicy: () =>
+            api(`${conference()}/policy`),
+
+        policyHistory: () =>
+            api(`${conference()}/policy-history`),
+
+        updatePolicy: f =>
+            api(`${conference()}/policy`, "PUT", {
+                k: Number(f.get("k")),
+                l: Number(f.get("l")),
+                n: Number(f.get("n")),
+                max_revision_rounds:
+                    Number(f.get("max_revision_rounds")),
+                grace_minutes:
+                    f.get("grace_minutes") === ""
+                    ? null
+                    : Number(f.get("grace_minutes")),
+                max_pdf_mb:
+                    f.get("max_pdf_mb") === ""
+                    ? null
+                    : Number(f.get("max_pdf_mb"))
+            }),
+
+        setDeadline: f =>
+            api(`${track()}/deadlines`, "PUT", {
+                deadline_type: f.get("deadline_type"),
+                due_at: new Date(
+                    f.get("due_at")
+                ).toISOString()
+            }),
+
+        getDeadlines: () =>
+            api(`${conference()}/deadlines`),
+
+        workload: () =>
+            api(`${conference()}/workload`),
+
+        deadlineHistory: () =>
+            api(`${conference()}/deadline-history`),
+
+        underReviewed: f =>
+            api(
+                `${conference()}/under-reviewed?round=${
+                    Number(f.get("round"))
+                }`
+            )
+    };
+
+
+    // Shared event handling
+    let busy = false;
+
+    async function execute(action, formData) {
+        if (busy) return;
+
+        busy = true;
+
+        message.textContent = "İşlem gerçekleştiriliyor...";
+        message.className = "";
+
+        output.replaceChildren();
+
+        const buttons =
+            document.querySelectorAll("button");
+
+        buttons.forEach(b => b.disabled = true);
+
+        try {
+            const result = await actions[action](formData);
+
+            render(result);
+
+            message.textContent = "İşlem başarılı.";
+            message.className = "success";
+
+        } catch (error) {
+            message.textContent = error.message;
+            message.className = "error";
+
+        } finally {
+            busy = false;
+            buttons.forEach(b => b.disabled = false);
+        }
+    }
+
+
+    document.querySelectorAll("form[data-action]")
+        .forEach(form => {
+            form.addEventListener("submit", event => {
+                event.preventDefault();
+
+                const data = new FormData(form);
+
+                if (form.dataset.action === "respondInvitation") {
+                    form.elements.token.value = "";
+                }
+
+                execute(form.dataset.action, data);
+            });
+        });
+
+
+    document.querySelectorAll("button[data-action]")
+        .forEach(button => {
+            button.addEventListener("click", () => {
+                execute(button.dataset.action);
+            });
+        });
+
+</script>
+
+</body>
+</html>
