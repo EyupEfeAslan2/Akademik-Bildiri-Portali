@@ -25,3 +25,6 @@ Result is Pass or Fail; if Fail, note what you fixed and run it again.
 | Eyup | Duplicate ORCID | BR-11 | Same ORCID twice | Refused | Refused: person_orcid_key | Pass | 28 Nov |
 | Eyup | Late revised version | BR-27 | Revision deadline passed or missing | Refused | Refused: br27_revision_deadline | Pass | 28 Nov |
 | Eyup | Change old version | BR-28 | UPDATE / DELETE / TRUNCATE | Refused | Refused: br28_immutable | Pass | 28 Nov |
+| Sidney | Score outside range | BR-20 | Scores 0, 6, -1 for a 1–5 criterion | Refused | Refused: br20_score_range "score 6 is outside 1 to 5" | Pass | 30 Nov |
+| Sidney | Score inside range | BR-20 | Scores 1, 3, 5 (limits included) | Accepted | Accepted | Pass | 30 Nov |
+| Sidney | Score changed to outside | BR-20 | UPDATE score to 9 | Refused | Refused: br20_score_range | Pass | 30 Nov |
