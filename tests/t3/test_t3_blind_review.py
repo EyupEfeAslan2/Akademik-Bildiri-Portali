@@ -6,7 +6,7 @@ import pytest
 def act_as(conn, role, person):
     """From here on, this test runs as `role`, logged in as `person`."""
     conn.execute(f"SET LOCAL ROLE {role}")
-    conn.execute("SELECT set_config('app.user_id', %s, true)", (str(person),))
+    conn.execute("SELECT set_config('app.person_id', %s, true)", (str(person),))
 
 
 def papers(conn):
