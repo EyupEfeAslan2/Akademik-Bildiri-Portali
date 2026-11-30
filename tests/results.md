@@ -41,3 +41,9 @@ Result is Pass or Fail; if Fail, note what you fixed and run it again.
 | Sidney | Reviewer writes own review | BR-19 | Review + score for own assignment | Accepted | Accepted | Pass | 30 Nov |
 | Sidney | Review for someone else | BR-19 | Another reviewer writes it | Refused | Refused: row-level security policy | Pass | 30 Nov |
 | Sidney | Read others' reviews | BR-19 | Another reviewer reads reviews | 0 rows | 0 rows | Pass | 30 Nov |
+| Sidney | Login required | BR-19 | Paper list without logging in | Refused | HTTP 401 | Pass | 30 Nov |
+| Sidney | Reviewer's list (API) | BR-18, BR-19 | Reviewer opens list and form | Own paper, no author name | Own paper; "Secret Author" never sent | Pass | 30 Nov |
+| Sidney | Other reviewer (API) | BR-19 | List, open, save someone else's paper | Not listed; refused | Not listed; HTTP 404 | Pass | 30 Nov |
+| Sidney | Save and change review | — | Save, then change scores | Saved; new scores shown | Saved; new scores shown | Pass | 30 Nov |
+| Sidney | Score 6 via the form | BR-20 | Score outside 1–5 | Refused, nothing saved | HTTP 409 "aralığının dışında"; nothing saved | Pass | 30 Nov |
+| Sidney | Missing score | — | One criterion left empty | Refused | HTTP 422 | Pass | 30 Nov |

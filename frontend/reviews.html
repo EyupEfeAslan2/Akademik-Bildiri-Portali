@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hakemliklerim - Akademik Bildiri Portalı</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Hakemliklerim</h1>
+    <p id="message" role="status"></p>
+    <div id="rows"><p>Yükleniyor...</p></div>
+
+    <form id="form" hidden>
+      <h2 id="title"></h2>
+      <p class="note" id="info"></p>
+      <p id="abstract"></p>
+      <div id="criteria"></div>
+      <label for="recommendation">Öneri</label>
+      <select id="recommendation" required>
+        <option value="2">+2 Kesin kabul</option>
+        <option value="1">+1 Kabul</option>
+        <option value="0" selected>0 Kararsız</option>
+        <option value="-1">-1 Ret</option>
+        <option value="-2">-2 Kesin ret</option>
+      </select>
+      <label for="confidence">Güven (1-5)</label>
+      <input id="confidence" type="number" min="1" max="5" value="3" required>
+      <div class="row">
+        <button class="primary">Değerlendirmeyi kaydet</button>
+        <button type="button" class="link" id="back">Listeye dön</button>
+      </div>
+    </form>
+
+    <script src="app.js"></script>
+    <script>
+      // T3: the reviewer never sees the authors (BR-18) and only his own papers (BR-19)
+      requireLogin();
+      const form = document.getElementById("form");
+      let current = null;
+
+      async function load() {
+        form.hidden = true;
+        rows.hidden = false;
+        const list = await api("/reviews/papers");
+        if (!list.length) return rows.replaceChildren(element("p", "Size atanmış bildiri yok."));
+        rows.replaceChildren(Object.assign(element("ul", ...list.map(paper)), { className: "papers" }));
+      }
+
+      function paper(p) {
+        const open = element("button", p.submitted_at ? "Değerlendirmeyi düzenle" : "Değerlendir");
+        open.onclick = () => edit(p.assignment_id);
+        const done = p.submitted_at
+          ? `gönderildi: ${new Date(p.submitted_at).toLocaleDateString("tr-TR")}` : "bekliyor";
+        return element("li", element("h2", p.title),
+          Object.assign(element("p", `${p.track}, tur ${p.round}, sürüm ${p.version_no}. Değerlendirme: ${done}.`),
+                        { className: "note" }),
+          open);
+      }
+
+      async function edit(assignmentId) {
+        current = await api(`/reviews/${assignmentId}`);
+        title.textContent = current.title;
+        info.textContent = `${current.track}, tur ${current.round}, sürüm ${current.version_no}`;
+        abstract.textContent = current.abstract;
+        criteria.replaceChildren(...current.criteria.map(c => {
+          const input = Object.assign(document.createElement("input"), {
+            type: "number", min: c.min_score, max: c.max_score, required: true,
+            id: "c" + c.criterion_id, value: c.score ?? "" });
+          const label = element("label", `${c.name} (${c.min_score}-${c.max_score})`);
+          label.htmlFor = input.id;
+          return element("div", label, input);
+        }));
+        if (current.review) {
+          recommendation.value = current.review.recommendation;
+          confidence.value = current.review.confidence;
+        }
+        rows.hidden = true;
+        form.hidden = false;
+        show("");
+      }
+
+      form.onsubmit = async event => {
+        event.preventDefault();
+        const scores = Object.fromEntries(current.criteria.map(c =>
+          [c.criterion_id, Number(document.getElementById("c" + c.criterion_id).value)]));
+        try {
+          await api(`/reviews/${current.assignment_id}`, { method: "PUT", json: {
+            recommendation: Number(recommendation.value), confidence: Number(confidence.value), scores } });
+          await load();
+          show("Değerlendirmeniz kaydedildi.");
+        } catch (err) { show(err.message, true); }
+        scrollTo(0, 0);
+      };
+      document.getElementById("back").onclick = () => load().then(() => show(""));
+
+      load().catch(err => { rows.replaceChildren(); show(err.message, true); });
+    </script>
+  </main>
+</body>
+</html>
