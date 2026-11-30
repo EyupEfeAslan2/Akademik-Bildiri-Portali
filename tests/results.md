@@ -33,3 +33,11 @@ Result is Pass or Fail; if Fail, note what you fixed and run it again.
 | Sidney | Missing review | BR-21 | No review, deadline ahead / passed | PENDING / OVERDUE | PENDING / OVERDUE | Pass | 30 Nov |
 | Sidney | Deadline extended | BR-21 | Late review, then deadline extended | LATE, then ON_TIME | LATE, then ON_TIME | Pass | 30 Nov |
 | Sidney | Cancelled assignment | BR-21 | Assignment cancelled | Not listed | Not listed | Pass | 30 Nov |
+| Sidney | Reviewer sees own paper | BR-19 | Reviewer opens his paper list | Only his assigned paper | Only his assigned paper | Pass | 30 Nov |
+| Sidney | Other reviewer | BR-19 | Another reviewer opens the list | Paper not shown | 0 rows | Pass | 30 Nov |
+| Sidney | No author columns | BR-18 | Columns of the reviewer's view | No author/person/name/email | None found | Pass | 30 Nov |
+| Sidney | Reviewer reads author data | BR-18 | SELECT person, person_email, authorship as reviewer | Refused | Refused: permission denied | Pass | 30 Nov |
+| Sidney | Author reads reviews | BR-18 | SELECT assignments, reviews, scores as author | Refused | Refused: permission denied | Pass | 30 Nov |
+| Sidney | Reviewer writes own review | BR-19 | Review + score for own assignment | Accepted | Accepted | Pass | 30 Nov |
+| Sidney | Review for someone else | BR-19 | Another reviewer writes it | Refused | Refused: row-level security policy | Pass | 30 Nov |
+| Sidney | Read others' reviews | BR-19 | Another reviewer reads reviews | 0 rows | 0 rows | Pass | 30 Nov |
