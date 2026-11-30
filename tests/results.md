@@ -28,3 +28,8 @@ Result is Pass or Fail; if Fail, note what you fixed and run it again.
 | Sidney | Score outside range | BR-20 | Scores 0, 6, -1 for a 1–5 criterion | Refused | Refused: br20_score_range "score 6 is outside 1 to 5" | Pass | 30 Nov |
 | Sidney | Score inside range | BR-20 | Scores 1, 3, 5 (limits included) | Accepted | Accepted | Pass | 30 Nov |
 | Sidney | Score changed to outside | BR-20 | UPDATE score to 9 | Refused | Refused: br20_score_range | Pass | 30 Nov |
+| Sidney | Review on time | BR-21 | Review before the REVIEW deadline | ON_TIME | ON_TIME | Pass | 30 Nov |
+| Sidney | Late review | BR-21 | Review after the deadline | Accepted, flagged LATE | Saved; LATE | Pass | 30 Nov |
+| Sidney | Missing review | BR-21 | No review, deadline ahead / passed | PENDING / OVERDUE | PENDING / OVERDUE | Pass | 30 Nov |
+| Sidney | Deadline extended | BR-21 | Late review, then deadline extended | LATE, then ON_TIME | LATE, then ON_TIME | Pass | 30 Nov |
+| Sidney | Cancelled assignment | BR-21 | Assignment cancelled | Not listed | Not listed | Pass | 30 Nov |
