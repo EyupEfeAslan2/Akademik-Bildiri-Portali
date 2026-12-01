@@ -47,3 +47,26 @@ Result is Pass or Fail; if Fail, note what you fixed and run it again.
 | Sidney | Save and change review | — | Save, then change scores | Saved; new scores shown | Saved; new scores shown | Pass | 30 Nov |
 | Sidney | Score 6 via the form | BR-20 | Score outside 1–5 | Refused, nothing saved | HTTP 409 "aralığının dışında"; nothing saved | Pass | 30 Nov |
 | Sidney | Missing score | — | One criterion left empty | Refused | HTTP 422 | Pass | 30 Nov |
+| Selim | Allowed status edges | BR-23 | 11 edges, e.g. UNDER_REVIEW → ACCEPTED, REVISED → UNDER_REVIEW | Accepted | Accepted (11 parametrized cases) | Pass | 2 Dec |
+| Selim | Invalid status edges | BR-23 | SUBMITTED → ACCEPTED, REJECTED → ACCEPTED, ACCEPTED → REJECTED, WITHDRAWN → UNDER_REVIEW, etc. | Refused: br23_status_transition | Refused (10 cases) | Pass | 2 Dec |
+| Selim | Second revision | BR-26 | Revision requested again after one revision (trigger, and decision in round 2) | Refused: br26_revision_limit | Refused; decision row count unchanged | Pass | 2 Dec |
+| Selim | Revision with policy 0 | BR-26 | max_revision_rounds = 0 | Refused | Refused: br26_revision_limit | Pass | 2 Dec |
+| Selim | Audit UPDATE / DELETE / TRUNCATE | BR-25 | Change an audit row | Refused: br25_audit_append_only | Refused; row kept | Pass | 2 Dec |
+| Selim | Decision with K reviews | BR-22 | 3 completed reviews, K = 3, chair accepts | Decision, status, notifications, audit saved together | Decision 1, status ACCEPTED, 2 notifications, DECISION_RECORDED | Pass | 2 Dec |
+| Selim | Fewer than K, no justification | BR-22 | 1–2 reviews, K = 3; blank justification | Refused: br22_reviews_below_k | Refused (422 over API); nothing saved | Pass | 2 Dec |
+| Selim | Fewer than K, with justification | BR-22 | 2 reviews, K = 3, justification given | Accepted, exception recorded | Accepted; DECISION_BELOW_K_REVIEWS written | Pass | 2 Dec |
+| Selim | Reviews of other rounds | BR-22 | Round 1 reviews done, round 2 open | Round 2 counts; refused | Refused: br22_reviews_below_k | Pass | 2 Dec |
+| Selim | Non-chair decides | BR-22 | Reviewer, stranger, invited-but-not-accepted chair | Refused: br22_chair_only (403) | Refused (403) | Pass | 2 Dec |
+| Selim | Chair is an author | BR-24 | Chair in the author list | Refused: br24_conflict_of_interest | Refused (403) | Pass | 2 Dec |
+| Selim | Declared conflict | BR-24 | declared_conflict, either direction | Refused | Refused: br24_conflict_of_interest | Pass | 2 Dec |
+| Selim | Co-authorship | BR-24 | Joint paper in 2026 and 2024 (N = 3) / in 2010 | Conflict / no conflict | Conflict / no conflict | Pass | 2 Dec |
+| Selim | Decision twice in a round | BR-22 | Second decision in round 1 | Refused: br22_one_decision_per_round (409) | Refused (409) | Pass | 2 Dec |
+| Selim | Decision on SUBMITTED paper | BR-23 | Paper not under review | Refused: br23_decision_status | Refused (409) | Pass | 2 Dec |
+| Selim | Accept in round 2 | BR-22, BR-26 | Revision in round 1, then accept in round 2 | Accepted, round 2 | Accepted, round 2 | Pass | 2 Dec |
+| Selim | Start review | BR-22 | Chair starts review; stranger tries | Chair: UNDER_REVIEW + audit; stranger refused | As expected | Pass | 2 Dec |
+| Selim | Notifications and audit (API) | BR-22, BR-25 | Author reads notifications; stranger reads audit log | Notification received; stranger sees nothing | As expected | Pass | 2 Dec |
+| Selim | Acceptance rate per track | — | 1 accepted, 1 rejected, 1 open; empty track | 0.5; NULL for empty track (NULLIF) | 0.5; NULL | Pass | 2 Dec |
+| Selim | Author timeline | — | Revision in round 1, accept in round 2 | Two rows, one per round | Two rows | Pass | 2 Dec |
+| Selim | Two decisions at once | BR-22 | Two connections decide the same paper together (3 runs) | One wins, one refused: br22_one_decision_per_round | One decision, 2 notifications | Pass | 2 Dec |
+| Selim | Early "round 2" assignment | BR-22 | Extra reviewer numbered round 2 during round 1 | Decision still round 1 | Round 1 | Pass | 2 Dec |
+| Selim | Withdraw a revised paper | BR-23 | Author withdraws from REVISED (API) | Accepted | HTTP 200, WITHDRAWN | Pass | 2 Dec |
