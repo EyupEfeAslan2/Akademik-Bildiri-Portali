@@ -52,7 +52,8 @@ function element(tag, ...children) {
     return a;
   };
   const links = token()
-    ? [link("mine.html", "Bildirilerim"), link("submit.html", "Bildiri gönder"), link("account.html", "Hesabım")]
+    ? [link("mine.html", "Bildirilerim"), link("submit.html", "Bildiri gönder"),
+       link("reviews.html", "Hakemliklerim"), link("account.html", "Hesabım")]
     : [link("login.html", "Giriş yap"), link("register.html", "Kayıt ol")];
   if (token()) {
     const out = link("login.html", "Çıkış");
