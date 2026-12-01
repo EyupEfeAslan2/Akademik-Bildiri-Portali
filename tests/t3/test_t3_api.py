@@ -58,6 +58,19 @@ def world(db_url):
         c.execute("INSERT INTO core.authorship VALUES (%s, %s, 1, 100)", (paper, author))
         c.execute("INSERT INTO core.submission_version (submission_id, version_no, file_path, "
                   "file_hash) VALUES (%s, 1, 'p.pdf', %s)", (paper, uuid.uuid4().hex * 2))
+        # Valid memberships required by T2 assignment rules.
+        c.execute(
+            """
+            INSERT INTO core.conference_member (
+                conference_id, person_id, role,
+                invitation_status, responded_at
+            )
+            VALUES (%s, %s, 'CHAIR', 'ACCEPTED', NOW()),
+                   (%s, %s, 'REVIEWER', 'ACCEPTED', NOW())
+            """,
+            (conf, chair, conf, reviewer)
+        )
+
         assignment = one("INSERT INTO core.review_assignment (submission_id, reviewer_id, "
                          "assigned_by) VALUES (%s, %s, %s) RETURNING assignment_id",
                          paper, reviewer, chair)

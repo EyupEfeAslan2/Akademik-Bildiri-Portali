@@ -36,8 +36,8 @@ class T2Model(BaseModel):
 # Conference creation
 class CriterionCreate(T2Model):
     name: NonEmptyText
-    min_score: int = 1
-    max_score: int = 5
+    min_score: int = Field(default=1, ge=-32768, le=32767)
+    max_score: int = Field(default=5, ge=-32768, le=32767)
 
     @model_validator(mode="after")
     def validate_score_range(self):
