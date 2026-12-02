@@ -892,3 +892,47 @@ def my_conference_roles(
         return {
             "roles": [row["role"] for row in rows]
         }
+
+
+# Conference reporting
+@router.get("/conferences/{conference_id}/reports/{report_name}")
+def conference_report(
+    conference_id: int,
+    report_name: str,
+    actor_id: int = Depends(get_actor)
+):
+    from pathlib import Path
+    from fastapi import HTTPException
+
+    reports = {
+        "late-reviews": "q_t3_late_reviews.sql",
+        "disagreement": "q_t3_score_disagreement.sql",
+        "acceptance-rate": "q_t4_acceptance_rate_per_track.sql"
+    }
+
+    if report_name not in reports:
+        raise HTTPException(404, "Rapor bulunamadı.")
+
+    with db_session() as conn:
+        require_chair(conn, conference_id, actor_id)
+
+        folder = Path(__file__).resolve().parents[2] / "db" / "queries"
+
+        sql = (folder / reports[report_name]).read_text(
+            encoding="utf-8-sig"
+        )
+
+        if report_name == "acceptance-rate":
+            sql = sql.strip().removesuffix(";")
+            sql = f"""
+                SELECT report.*
+                FROM ({sql}) AS report
+                JOIN core.track t USING (track_id)
+                WHERE t.conference_id = %(conference_id)s
+                ORDER BY report.track_id
+            """
+
+        return conn.execute(
+            sql,
+            {"conference_id": conference_id}
+        ).fetchall()

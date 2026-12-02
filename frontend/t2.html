@@ -617,6 +617,18 @@
         <div class="card">
             <h3>Konferans Raporları</h3>
 
+            <button data-action="lateReviews">
+                Geciken Değerlendirmeler
+            </button>
+
+            <button data-action="scoreDisagreement">
+                Puan Farklılıkları
+            </button>
+
+            <button data-action="acceptanceRate">
+                İzlek Bazında Kabul Oranları
+            </button>
+
             <button data-action="workload">
                 Hakem İş Yükleri
             </button>
@@ -1036,6 +1048,28 @@
 
         getDeadlines: () =>
             api(`${conference()}/deadlines`),
+
+        lateReviews: () =>
+            api(`${conference()}/reports/late-reviews`),
+
+        scoreDisagreement: () =>
+            api(`${conference()}/reports/disagreement`),
+
+        acceptanceRate: async () => {
+            const rows = await api(
+                `${conference()}/reports/acceptance-rate`
+            );
+
+            return rows.map(row => ({
+                "İzlek": row.track,
+                "Kabul": row.accepted,
+                "Ret": row.rejected,
+                "Karara bağlanan": row.decided,
+                "Kabul oranı": row.acceptance_rate == null
+                    ? "Henüz karar yok"
+                    : `%${(Number(row.acceptance_rate) * 100).toFixed(2)}`
+            }));
+        },
 
         workload: () =>
             api(`${conference()}/workload`),

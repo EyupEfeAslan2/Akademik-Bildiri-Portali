@@ -839,3 +839,58 @@ def test_author_documents_are_private(client, conference):
             )
 
             assert response.status_code == 404
+
+
+def test_conference_report_permissions(client, conference):
+    cid = conference["conference"]
+    path = f"/t2/conferences/{cid}/reports"
+
+    for name in (
+        "late-reviews",
+        "disagreement",
+        "acceptance-rate"
+    ):
+        url = f"{path}/{name}"
+
+        assert client.get(url).status_code == 401
+
+        response = client.get(
+            url,
+            headers=login(conference["stranger"])
+        )
+        assert response.status_code == 403
+
+        response = client.get(
+            url,
+            headers=login(conference["chair"])
+        )
+        assert response.status_code == 200, response.text
+        assert isinstance(response.json(), list)
+
+
+def test_conference_acceptance_rate(client, conference):
+    paper = new_paper(conference)
+    sid = paper["sid"]
+    auth = login(conference["chair"])
+
+    response = client.post(
+        f"/submissions/{sid}/decisions",
+        headers=auth,
+        json={"type": "ACCEPTED"}
+    )
+    assert response.status_code == 201
+
+    cid = conference["conference"]
+
+    response = client.get(
+        f"/t2/conferences/{cid}/reports/acceptance-rate",
+        headers=auth
+    )
+
+    assert response.status_code == 200
+
+    rows = response.json()
+    track = conference["track"]
+
+    assert all(row["track_id"] == track for row in rows)
+    assert rows[0]["accepted"] >= 1
