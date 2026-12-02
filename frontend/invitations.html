@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Davetler - Akademik Bildiri Portalı</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    [hidden] { display: none !important; }
+
+    .invitation-panel {
+      padding: 20px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      margin: 20px 0;
+    }
+
+    textarea {
+      width: 100%;
+      box-sizing: border-box;
+      overflow-wrap: anywhere;
+    }
+
+    .invitation-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Konferans Davetleri</h1>
+  <p id="message" role="status" aria-live="polite"></p>
+
+  <section class="invitation-panel" id="chairPanel" hidden>
+    <h2>Yeni üye davet et</h2>
+    <p class="note">
+      Yalnızca yetkili konferans başkanları davet oluşturabilir.
+    </p>
+
+    <form id="inviteForm" autocomplete="off">
+      <label for="inviteConference">Konferans ID</label>
+      <input id="inviteConference" type="number"
+             min="1" step="1" required>
+
+      <label for="fullName">Ad soyad</label>
+      <input id="fullName" maxlength="200" required>
+
+      <label for="inviteEmail">E-posta</label>
+      <input id="inviteEmail" type="email"
+             maxlength="254" required>
+
+      <label for="inviteRole">Görev</label>
+      <select id="inviteRole">
+        <option value="REVIEWER">Hakem</option>
+        <option value="CHAIR">Başkan</option>
+      </select>
+
+      <label for="hours">Geçerlilik süresi (saat)</label>
+      <input id="hours" type="number"
+             min="1" max="720" value="72" required>
+
+      <button class="primary">Davet oluştur</button>
+    </form>
+
+    <div id="inviteResult" hidden>
+      <h3>Davet oluşturuldu</h3>
+      <p id="inviteInfo"></p>
+      <p class="note">
+        Bu kodu yalnızca davet edilen kişiyle paylaşın.
+      </p>
+
+      <label for="generatedToken">Tek kullanımlık davet kodu</label>
+      <textarea id="generatedToken" rows="4" readonly></textarea>
+
+      <div class="invitation-actions">
+        <button type="button" id="copyToken">Kodu kopyala</button>
+        <button type="button" id="clearToken">Kodu gizle</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="invitation-panel">
+    <h2 id="responseTitle">Daveti yanıtla</h2>
+    <p id="responseNote" class="note"></p>
+
+    <form id="responseForm">
+      <label for="responseConference">Konferans ID</label>
+      <input id="responseConference" type="number"
+             min="1" step="1" required>
+
+      <label for="invitationToken">Davet kodu</label>
+      <textarea id="invitationToken" rows="3"
+                maxlength="256" required
+                autocomplete="off" spellcheck="false"></textarea>
+
+      <div id="activationFields">
+        <label for="activationEmail">E-posta</label>
+        <input id="activationEmail" type="email"
+               maxlength="254" autocomplete="email">
+
+        <label for="password">Yeni parola</label>
+        <input id="password" type="password"
+               minlength="8" maxlength="72"
+               autocomplete="new-password">
+
+        <label for="passwordAgain">Parolayı doğrula</label>
+        <input id="passwordAgain" type="password"
+               minlength="8" maxlength="72"
+               autocomplete="new-password">
+      </div>
+
+      <label for="response">Davet yanıtı</label>
+      <select id="response">
+        <option value="true">Kabul et</option>
+        <option value="false">Reddet</option>
+      </select>
+
+      <button id="respond" class="primary">
+        Daveti yanıtla
+      </button>
+    </form>
+
+    <p id="loginHint" class="note">
+      Zaten hesabınız varsa
+      <a href="login.html">giriş yapın</a>
+      ve ardından bu sayfaya dönün.
+    </p>
+  </section>
+
+<script src="app.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const loggedIn = Boolean(token());
+
+  $("chairPanel").hidden = !loggedIn;
+  $("activationFields").hidden = loggedIn;
+  $("loginHint").hidden = loggedIn;
+
+  for (const id of [
+    "activationEmail", "password", "passwordAgain"
+  ]) {
+    $(id).required = !loggedIn;
+    $(id).disabled = loggedIn;
+  }
+
+  $("responseTitle").textContent = loggedIn
+    ? "Daveti yanıtla"
+    : "Hesabı etkinleştir ve daveti yanıtla";
+
+  $("responseNote").textContent = loggedIn
+    ? "Davet kodunuz mevcut hesabınızla ilişkilendirilmelidir."
+    : "Davet edildiğiniz e-posta adresini ve yeni parolanızı girin.";
+
+  $("inviteForm").onsubmit = async event => {
+    event.preventDefault();
+
+    const button = event.currentTarget.querySelector(
+      'button[type="submit"], button'
+    );
+
+    if (button.disabled) return;
+    button.disabled = true;
+
+    $("inviteResult").hidden = true;
+    $("generatedToken").value = "";
+
+    try {
+      const cid = Number($("inviteConference").value);
+
+      const result = await api(
+        `/t2/conferences/${cid}/invitations/by-email`,
+        {
+          method: "POST",
+          json: {
+            full_name: $("fullName").value.trim(),
+            email: $("inviteEmail").value.trim(),
+            role: $("inviteRole").value,
+            valid_hours: Number($("hours").value)
+          }
+        }
+      );
+
+      $("generatedToken").value = result.invitation_token;
+
+      $("inviteInfo").textContent =
+        `Konferans #${cid} · Kişi #${result.person_id} · ` +
+        (result.activation_required
+          ? "Hesap aktivasyonu gerekli."
+          : "Mevcut hesabıyla giriş yapmalı.");
+
+      $("inviteResult").hidden = false;
+
+      show("Davet başarıyla oluşturuldu.");
+
+    } catch (err) {
+      show(err.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  };
+
+  $("copyToken").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        $("generatedToken").value
+      );
+
+      show("Davet kodu kopyalandı.");
+
+    } catch {
+      $("generatedToken").select();
+      show("Kodu seçip Ctrl+C ile kopyalayabilirsiniz.");
+    }
+  };
+
+  function clearToken() {
+    $("generatedToken").value = "";
+    $("inviteResult").hidden = true;
+  }
+
+  $("clearToken").onclick = clearToken;
+
+  $("responseForm").onsubmit = async event => {
+    event.preventDefault();
+
+    if ($("respond").disabled) return;
+
+    const data = {
+      conference_id: Number($("responseConference").value),
+      token: $("invitationToken").value.trim(),
+      accept: $("response").value === "true"
+    };
+
+    if (!loggedIn) {
+      if ($("password").value !== $("passwordAgain").value) {
+        show("Parolalar eşleşmiyor.", true);
+        return;
+      }
+
+      if (new TextEncoder().encode(
+        $("password").value
+      ).length > 72) {
+        show("Parola 72 bayttan uzun olamaz.", true);
+        return;
+      }
+
+      data.email = $("activationEmail").value.trim();
+      data.password = $("password").value;
+    }
+
+    $("respond").disabled = true;
+
+    try {
+      const endpoint = loggedIn
+        ? "/t2/invitations/respond"
+        : "/t2/invitations/activate";
+
+      const result = await api(endpoint, {
+        method: "POST",
+        json: data
+      });
+
+      if (result.token) {
+        sessionStorage.setItem("token", result.token);
+      }
+
+      $("responseForm").reset();
+      clearToken();
+
+      if (!loggedIn) {
+        location.href = "account.html";
+        return;
+      }
+
+      show(result.invitation_status === "ACCEPTED"
+        ? "Davet kabul edildi."
+        : "Davet reddedildi.");
+
+    } catch (err) {
+      show(err.message, true);
+    } finally {
+      $("respond").disabled = false;
+    }
+  };
+
+  window.addEventListener("pagehide", clearToken);
+</script>
+</main>
+</body>
+</html>

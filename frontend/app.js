@@ -57,8 +57,10 @@ function element(tag, ...children) {
        link("reviews.html", "Hakemliklerim"),
        link("decisions.html", "Kararlar"),
        link("notifications.html", "Bildirimler"),
+       link("invitations.html", "Davetler"),
        link("audit.html", "Denetim Kaydı"), link("account.html", "Hesabım")]
-    : [link("login.html", "Giriş yap"), link("register.html", "Kayıt ol")];
+    : [link("login.html", "Giriş yap"), link("register.html", "Kayıt ol"),
+       link("invitations.html", "Davet aktivasyonu")];
   if (token()) {
     const out = link("login.html", "Çıkış");
     out.onclick = () => sessionStorage.removeItem("token");
