@@ -71,6 +71,10 @@ def world(db_url):
             (conf, chair, conf, reviewer)
         )
 
+        c.execute(
+            "UPDATE core.submission SET status = 'UNDER_REVIEW' WHERE submission_id = %s",
+            (paper,)
+        )
         assignment = one("INSERT INTO core.review_assignment (submission_id, reviewer_id, "
                          "assigned_by) VALUES (%s, %s, %s) RETURNING assignment_id",
                          paper, reviewer, chair)
@@ -150,3 +154,192 @@ def test_missing_score_refused(client, world):
     body["scores"].popitem()
     r = client.put(f"/reviews/{world['assignment']}", json=body, headers=login(world["reviewer"]))
     assert r.status_code == 422
+
+def test_review_lifecycle_across_revision(
+    client, world, db_url
+):
+    aid1 = world["assignment"]
+    reviewer = world["reviewer"]
+    auth = login(reviewer)
+
+    with psycopg.connect(db_url) as c:
+        sid, chair, tid = c.execute(
+            """
+            SELECT
+                a.submission_id,
+                a.assigned_by,
+                s.track_id
+            FROM core.review_assignment a
+            JOIN core.submission s
+              ON s.submission_id = a.submission_id
+            WHERE a.assignment_id = %s
+            """,
+            (aid1,)
+        ).fetchone()
+
+        c.execute(
+            """
+            INSERT INTO core.track_deadline (
+                track_id, deadline_type,
+                due_at, changed_by
+            )
+            VALUES (
+                %s, 'REVISION',
+                NOW() + INTERVAL '1 day', %s
+            )
+            """,
+            (tid, chair)
+        )
+
+    url1 = f"/reviews/{aid1}"
+
+    # Round 1 uses version 1.
+    form = client.get(url1, headers=auth).json()
+
+    assert form["version_no"] == 1
+    assert form["can_review"] is True
+
+    response = client.put(
+        url1,
+        headers=auth,
+        json=review(world, (4, 3))
+    )
+    assert response.status_code == 200, response.text
+
+    # Chair requests revision.
+    response = client.post(
+        f"/submissions/{sid}/decisions",
+        headers=login(chair),
+        json={
+            "type": "REVISION_REQUESTED",
+            "justification": "Revision required; one review available"
+        }
+    )
+    assert response.status_code == 201, response.text
+
+    assert client.get(
+        url1, headers=auth
+    ).json()["can_review"] is False
+
+    # Register the revised version using T1's database rules.
+    with psycopg.connect(db_url) as c:
+        c.execute(
+            """
+            INSERT INTO core.submission_version (
+                submission_id, version_no,
+                file_path, file_hash
+            )
+            VALUES (%s, 2, 'revised.pdf', %s)
+            """,
+            (sid, uuid.uuid4().hex * 2)
+        )
+
+        c.execute(
+            """
+            UPDATE core.submission
+            SET status = 'REVISED'
+            WHERE submission_id = %s
+            """,
+            (sid,)
+        )
+
+        # Assign the same reviewer to round 2.
+        aid2 = c.execute(
+            """
+            SELECT core.fn_t2_assign_reviewer(
+                %s, %s, %s, 2
+            )
+            """,
+            (sid, reviewer, chair)
+        ).fetchone()[0]
+
+    response = client.post(
+        f"/submissions/{sid}/start-review",
+        headers=login(chair)
+    )
+    assert response.status_code == 200, response.text
+
+    url2 = f"/reviews/{aid2}"
+
+    old = client.get(url1, headers=auth).json()
+    new = client.get(url2, headers=auth).json()
+
+    assert old["round"] == 1
+    assert old["version_no"] == 1
+    assert old["can_review"] is False
+
+    assert new["round"] == 2
+    assert new["version_no"] == 2
+    assert new["can_review"] is True
+
+    # The old review cannot be modified.
+    response = client.put(
+        url1,
+        headers=auth,
+        json=review(world, (1, 1))
+    )
+    assert response.status_code == 409
+
+    # The new review is writable.
+    response = client.put(
+        url2,
+        headers=auth,
+        json=review(world, (5, 4))
+    )
+    assert response.status_code == 200, response.text
+
+    # Final decision closes round 2.
+    response = client.post(
+        f"/submissions/{sid}/decisions",
+        headers=login(chair),
+        json={
+            "type": "ACCEPTED",
+            "justification": "Final decision based on available review"
+        }
+    )
+    assert response.status_code == 201, response.text
+
+    assert client.get(
+        url2, headers=auth
+    ).json()["can_review"] is False
+
+    assert client.put(
+        url2,
+        headers=auth,
+        json=review(world, (2, 2))
+    ).status_code == 409
+
+    # Both reviews retain their correct versions.
+    with psycopg.connect(db_url) as c:
+        rows = c.execute(
+            """
+            SELECT a.round, r.version_no
+            FROM core.review r
+            JOIN core.review_assignment a
+              ON a.assignment_id = r.assignment_id
+            WHERE a.submission_id = %s
+            ORDER BY a.round
+            """,
+            (sid,)
+        ).fetchall()
+
+        assert rows == [(1, 1), (2, 2)]
+
+        # Check direct writes under the reviewer role.
+        c.execute("SET LOCAL ROLE app_reviewer")
+
+        c.execute(
+            "SELECT set_config('app.person_id', %s, true)",
+            (str(reviewer),)
+        )
+
+        result = c.execute(
+            """
+            UPDATE core.review
+            SET recommendation = -2
+            WHERE assignment_id = %s
+            """,
+            (aid1,)
+        )
+
+        assert result.rowcount == 0

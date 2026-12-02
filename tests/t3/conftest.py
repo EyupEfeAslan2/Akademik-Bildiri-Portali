@@ -46,6 +46,10 @@ def review(conn):
         (conf, chair, conf, reviewer)
     )
 
+    conn.execute(
+        "UPDATE core.submission SET status = 'UNDER_REVIEW' WHERE submission_id = %s",
+        (paper,)
+    )
     assignment = one("INSERT INTO core.review_assignment (submission_id, reviewer_id, assigned_by) "
                      "VALUES (%s, %s, %s) RETURNING assignment_id", paper, reviewer, chair)
     conn.execute("INSERT INTO core.review (assignment_id, version_no, recommendation, confidence) "
