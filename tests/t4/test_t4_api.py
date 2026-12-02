@@ -648,3 +648,122 @@ def test_concurrent_invitation_activation(client, conference):
         ).fetchone()
 
         assert row == ("ACCEPTED", None)
+
+
+def test_chair_review_summary(client, conference):
+    paper = new_paper(conference, reviews=2)
+
+    response = client.get(
+        f"/submissions/{paper['sid']}/review-summary",
+        headers=login(conference["chair"])
+    )
+
+    assert response.status_code == 200, response.text
+
+    data = response.json()
+
+    assert data["paper"]["required_reviews"] == 2
+    assert data["paper"]["current_round"] == 1
+
+    summary = data["rounds"][0]
+
+    assert summary["assigned_count"] == 2
+    assert summary["completed_count"] == 2
+    assert float(
+        summary["average_recommendation"]
+    ) == 1.0
+
+    assert summary["weak_accept"] == 2
+    assert summary["disagreement"] is False
+
+
+def test_review_summary_is_private(client, conference):
+    paper = new_paper(conference)
+
+    url = (
+        f"/submissions/{paper['sid']}/review-summary"
+    )
+
+    for person in (
+        conference["stranger"],
+        *paper["authors"]
+    ):
+        response = client.get(
+            url, headers=login(person)
+        )
+
+        assert response.status_code == 404
+
+    assert client.get(url).status_code == 401
+
+
+def test_review_summary_disagreement(client, conference):
+    paper = new_paper(conference, reviews=2)
+
+    with psycopg.connect(conference["url"]) as c:
+
+        assignments = c.execute(
+            """
+            SELECT assignment_id
+            FROM core.review_assignment
+            WHERE submission_id = %s
+            ORDER BY assignment_id
+            """,
+            (paper["sid"],)
+        ).fetchall()
+
+        for (aid,), recommendation in zip(
+            assignments, [-2, 2]
+        ):
+            c.execute(
+                """
+                UPDATE core.review
+                SET recommendation = %s
+                WHERE assignment_id = %s
+                """,
+                (recommendation, aid)
+            )
+
+    response = client.get(
+        f"/submissions/{paper['sid']}/review-summary",
+        headers=login(conference["chair"])
+    )
+
+    assert response.status_code == 200, response.text
+
+    summary = response.json()["rounds"][0]
+
+    assert summary["disagreement"] is True
+    assert summary["recommendation_spread"] == 4
+    assert summary["strong_accept"] == 1
+    assert summary["strong_reject"] == 1
+    assert float(
+        summary["average_recommendation"]
+    ) == 0.0
+
+
+def test_conflicted_chair_cannot_read_summary(
+    client, conference
+):
+    paper = new_paper(conference)
+
+    with psycopg.connect(conference["url"]) as c:
+        c.execute(
+            """
+            INSERT INTO core.declared_conflict (
+                person_a, person_b, reason
+            )
+            VALUES (%s, %s, 'Test conflict')
+            """,
+            (
+                conference["chair"],
+                paper["authors"][0]
+            )
+        )
+
+    response = client.get(
+        f"/submissions/{paper['sid']}/review-summary",
+        headers=login(conference["chair"])
+    )
+
+    assert response.status_code == 403

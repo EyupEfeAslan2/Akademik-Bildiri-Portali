@@ -154,3 +154,109 @@ def audit_log(entity_type: str | None = None, entity_id: int | None = None,
     keys = ("log_id", "actor_id", "action", "entity_type", "entity_id",
             "old_value", "new_value", "created_at")
     return [dict(zip(keys, r)) for r in rows]
+
+
+@router.get("/submissions/{submission_id}/review-summary")
+def review_summary(
+    submission_id: int,
+    person_id: int = Depends(current_person)
+):
+    from psycopg.rows import dict_row
+
+    with db.get_conn() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+
+            cur.execute(
+                """
+                SELECT
+                    s.submission_id,
+                    s.title,
+                    s.status,
+                    t.conference_id,
+
+                    core.fn_t4_is_chair(
+                        %(me)s, t.conference_id
+                    ) AS authorized,
+
+                    core.fn_t4_has_conflict(
+                        %(me)s, s.submission_id
+                    ) AS has_conflict,
+
+                    1 + (
+                        SELECT count(*)
+                        FROM core.decision d
+                        WHERE d.submission_id =
+                            s.submission_id
+                          AND d.type =
+                            'REVISION_REQUESTED'
+                    ) AS current_round,
+
+                    p.k AS required_reviews
+
+                FROM core.submission s
+                JOIN core.track t
+                    ON t.track_id = s.track_id
+
+                LEFT JOIN LATERAL (
+                    SELECT k
+                    FROM core.conference_policy cp
+                    WHERE cp.conference_id =
+                        t.conference_id
+                      AND cp.valid_from <= now()
+                    ORDER BY cp.valid_from DESC
+                    LIMIT 1
+                ) p ON true
+
+                WHERE s.submission_id = %(sid)s
+                """,
+                {
+                    "me": person_id,
+                    "sid": submission_id
+                }
+            )
+
+            paper = cur.fetchone()
+
+            if not paper or not paper["authorized"]:
+                raise HTTPException(
+                    404, "Bildiri bulunamadı."
+                )
+
+            if paper["has_conflict"]:
+                raise HTTPException(
+                    403,
+                    "Bu bildiriyle çıkar çatışmanız var."
+                )
+
+            cur.execute(
+                """
+                SELECT *
+                FROM core.v_t4_review_summary
+                WHERE submission_id = %s
+                ORDER BY round
+                """,
+                (submission_id,)
+            )
+
+            rounds = cur.fetchall()
+
+            cur.execute(
+                """
+                SELECT *
+                FROM core.v_t4_criterion_statistics
+                WHERE submission_id = %s
+                ORDER BY round, criterion_id
+                """,
+                (submission_id,)
+            )
+
+            criteria = cur.fetchall()
+
+            paper.pop("authorized")
+            paper.pop("has_conflict")
+
+            return {
+                "paper": paper,
+                "rounds": rounds,
+                "criteria": criteria
+            }
