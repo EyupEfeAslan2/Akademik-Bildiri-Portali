@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Denetim Kaydı - Akademik Bildiri Portalı</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      background: #f1f5f9;
+      padding: 12px;
+      border-radius: 6px;
+      font-size: .85rem;
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Denetim Kaydı</h1>
+  <p class="note">
+    Yetkiniz kapsamındaki işlem geçmişi.
+    Kayıtlar değiştirilemez ve silinemez.
+  </p>
+
+  <p id="message" role="status"></p>
+
+  <form id="filters">
+    <label for="entityType">Kayıt türü</label>
+    <select id="entityType">
+      <option value="">Tümü</option>
+      <option value="Conference">Konferans</option>
+      <option value="Track">İzlek</option>
+      <option value="Submission">Bildiri</option>
+    </select>
+
+    <label for="entityId">Kayıt ID (isteğe bağlı)</label>
+    <input id="entityId" type="number" min="1">
+
+    <button class="primary">Kayıtları getir</button>
+  </form>
+
+  <div id="logs"></div>
+
+  <script src="app.js"></script>
+  <script>
+    requireLogin();
+
+    const $ = id => document.getElementById(id);
+
+    async function load() {
+      const params = new URLSearchParams({limit: "100"});
+
+      if ($("entityType").value) {
+        params.set("entity_type", $("entityType").value);
+      }
+
+      if ($("entityId").value) {
+        params.set("entity_id", $("entityId").value);
+      }
+
+      const rows = await api(`/audit-log?${params}`);
+
+      if (!rows.length) {
+        $("logs").replaceChildren(
+          element("p", "Kayıt bulunamadı.")
+        );
+        return;
+      }
+
+      const ul = element("ul");
+      ul.className = "papers";
+
+      for (const r of rows) {
+        const details = element(
+          "details",
+          element("summary", "Değişiklik ayrıntıları"),
+          element("h3", "Önceki değer"),
+          element("pre", JSON.stringify(r.old_value, null, 2)),
+          element("h3", "Yeni değer"),
+          element("pre", JSON.stringify(r.new_value, null, 2))
+        );
+
+        ul.append(element(
+          "li",
+          element("h2", r.action),
+          element("p",
+            `${r.entity_type} #${r.entity_id} · ` +
+            `İşlemi yapan: ${r.actor_id ?? "Sistem"}`),
+          element("p",
+            new Date(r.created_at).toLocaleString("tr-TR")),
+          details
+        ));
+      }
+
+      $("logs").replaceChildren(ul);
+    }
+
+    function refresh() {
+      load()
+        .then(() => show(""))
+        .catch(err => show(err.message, true));
+    }
+
+    $("filters").onsubmit = event => {
+      event.preventDefault();
+      refresh();
+    };
+
+    refresh();
+  </script>
+</main>
+</body>
+</html>

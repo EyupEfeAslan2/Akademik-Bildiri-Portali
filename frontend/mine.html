@@ -43,7 +43,7 @@
         } else if (UPLOAD[s.status]) {
           box.append(el("span", "note", "Yeni PDF yükleme süresi doldu."));
         }
-        if (["SUBMITTED", "UNDER_REVIEW", "REVISION_REQUESTED"].includes(s.status)) {
+        if (["SUBMITTED", "UNDER_REVIEW", "REVISION_REQUESTED", "REVISED"].includes(s.status)) {
           const b = element("button", "Geri çek");
           b.onclick = async () => {
             if (confirm("Bu bildiri geri çekilsin mi? Bu işlem geri alınamaz."))
@@ -80,6 +80,110 @@
           open);
       }
 
+
+      function decisionHistory(s) {
+        const details = element("details");
+        const content = el("div", "note", "Yükleniyor...");
+        let loaded = false;
+        let loading = false;
+
+        details.append(
+          element("summary", "Karar geçmişi"),
+          content
+        );
+
+        details.ontoggle = async () => {
+          if (!details.open || loaded || loading) return;
+          loading = true;
+
+          try {
+            const history = await api(
+              `/submissions/${s.submission_id}/decision-history`
+            );
+
+            content.replaceChildren();
+
+            if (!history.length) {
+              content.textContent = "Henüz karar verilmedi.";
+            }
+
+            for (const d of history) {
+              content.append(
+                element("div",
+                  element("strong",
+                    `${d.round}. Tur — ${STATUS[d.decision] || d.decision}`
+                  ),
+                  el("p", "note",
+                    new Date(d.decided_at).toLocaleString("tr-TR")
+                  ),
+                  element("p",
+                    d.justification || "Ek gerekçe belirtilmedi."
+                  )
+                )
+              );
+            }
+
+            loaded = true;
+          } catch (err) {
+            content.textContent = err.message;
+          } finally {
+            loading = false;
+          }
+        };
+
+        return details;
+      }
+
+      function acceptanceButton(s) {
+        if (!["ACCEPTED", "CAMERA_READY"].includes(s.status))
+          return null;
+
+        const b = element("button", "Kabul mektubunu aç");
+        b.type = "button";
+
+        b.onclick = async () => {
+          const tab = window.open("", "_blank");
+
+          try {
+            if (!tab)
+              throw new Error("Tarayıcı yeni sekmeyi engelledi.");
+
+            tab.opener = null;
+            b.disabled = true;
+
+            const response = await fetch(
+              `/submissions/${s.submission_id}/acceptance-letter`,
+              {
+                cache: "no-store",
+                headers: {
+                  Authorization: "Bearer " + token()
+                }
+              }
+            );
+
+            if (!response.ok) {
+              const data = await response.json().catch(() => null);
+              throw new Error(data?.detail || "Mektup alınamadı.");
+            }
+
+            const url = URL.createObjectURL(await response.blob());
+            tab.location = url;
+
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+          } catch (err) {
+            tab?.close();
+            show(err.message, true);
+          } finally {
+            b.disabled = false;
+          }
+        };
+
+        return el("div", "row", b,
+          el("span", "note", "Ctrl+P ile PDF olarak kaydedebilirsiniz.")
+        );
+      }
+
       function paper(s) {
         const closed = ["WITHDRAWN", "REJECTED"].includes(s.status);
         const names = s.authors.map(a =>
@@ -89,6 +193,8 @@
           element("div", names),
           el("p", "note", `${s.conference} ${s.year}, ${s.track}. No: ${s.submission_id}, sürüm ${s.latest_version}, gönderim tarihi ${new Date(s.created_at).toLocaleDateString("tr-TR")}.`),
           status(s, closed),
+          decisionHistory(s),
+          acceptanceButton(s),
           actions(s));
       }
 

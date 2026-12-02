@@ -33,6 +33,23 @@ def review(conn):
     conn.execute("INSERT INTO core.submission_version (submission_id, version_no, file_path, "
                  "file_hash) VALUES (%s, 1, 'p.pdf', %s)", (paper, uuid.uuid4().hex * 2))
 
+    # Valid memberships required by T2 assignment rules.
+    conn.execute(
+        """
+        INSERT INTO core.conference_member (
+            conference_id, person_id, role,
+            invitation_status, responded_at
+        )
+        VALUES (%s, %s, 'CHAIR', 'ACCEPTED', NOW()),
+               (%s, %s, 'REVIEWER', 'ACCEPTED', NOW())
+        """,
+        (conf, chair, conf, reviewer)
+    )
+
+    conn.execute(
+        "UPDATE core.submission SET status = 'UNDER_REVIEW' WHERE submission_id = %s",
+        (paper,)
+    )
     assignment = one("INSERT INTO core.review_assignment (submission_id, reviewer_id, assigned_by) "
                      "VALUES (%s, %s, %s) RETURNING assignment_id", paper, reviewer, chair)
     conn.execute("INSERT INTO core.review (assignment_id, version_no, recommendation, confidence) "

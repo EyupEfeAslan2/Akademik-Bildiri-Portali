@@ -53,8 +53,14 @@ function element(tag, ...children) {
   };
   const links = token()
     ? [link("mine.html", "Bildirilerim"), link("submit.html", "Bildiri gönder"),
-       link("reviews.html", "Hakemliklerim"), link("account.html", "Hesabım")]
-    : [link("login.html", "Giriş yap"), link("register.html", "Kayıt ol")];
+       link("t2.html", "Konferans Yönetimi"),
+       link("reviews.html", "Hakemliklerim"),
+       link("decisions.html", "Kararlar"),
+       link("notifications.html", "Bildirimler"),
+       link("invitations.html", "Davetler"),
+       link("audit.html", "Denetim Kaydı"), link("account.html", "Hesabım")]
+    : [link("login.html", "Giriş yap"), link("register.html", "Kayıt ol"),
+       link("invitations.html", "Davet aktivasyonu")];
   if (token()) {
     const out = link("login.html", "Çıkış");
     out.onclick = () => sessionStorage.removeItem("token");
@@ -68,6 +74,31 @@ function element(tag, ...children) {
   const top = element("header", bar);
   top.className = "top";
   document.body.prepend(top);
+
+  if (token()) {
+    api("/t2/me/roles").then(data => {
+      const roles = new Set(data.roles);
+
+      bar.querySelectorAll("nav a").forEach(item => {
+        const href = item.getAttribute("href");
+
+        if (href === "decisions.html") {
+          item.hidden = !roles.has("CHAIR");
+        }
+
+        if (href === "reviews.html") {
+          item.hidden = !roles.has("REVIEWER");
+        }
+
+        if (href === "t2.html" && !roles.has("CHAIR")) {
+          item.textContent = "Konferans oluştur";
+        }
+      });
+    }).catch(() => {
+      // Navigation is not an authorization boundary.
+      // Existing API permission checks remain active.
+    });
+  }
 })();
 
 // the browser's own file button is in the browser's language, so we draw our own;

@@ -32,12 +32,12 @@ def reviewer_conn(person_id: int):
 def my_paper(conn, assignment_id: int):
     row = conn.execute(
         "SELECT assignment_id, round, submission_id, conference_id, title, abstract, track, "
-        "version_no FROM core.v_t3_reviewer_papers WHERE assignment_id = %s",
+        "version_no, can_review FROM core.v_t3_reviewer_papers WHERE assignment_id = %s",
         (assignment_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "Bu değerlendirme size atanmamış.")
     keys = ("assignment_id", "round", "submission_id", "conference_id", "title", "abstract",
-            "track", "version_no")
+            "track", "version_no", "can_review")
     return dict(zip(keys, row))
 
 
@@ -46,11 +46,11 @@ def my_papers(person_id: int = Depends(current_person)):
     """The papers assigned to me, without any author information (BR-18, BR-19)."""
     with reviewer_conn(person_id) as conn:
         rows = conn.execute(
-            "SELECT p.assignment_id, p.round, p.title, p.track, p.version_no, r.submitted_at "
+            "SELECT p.assignment_id, p.round, p.title, p.track, p.version_no, r.submitted_at, p.can_review "
             "FROM core.v_t3_reviewer_papers p "
             "LEFT JOIN core.review r USING (assignment_id) "
             "ORDER BY r.submitted_at NULLS FIRST, p.assignment_id").fetchall()
-    keys = ("assignment_id", "round", "title", "track", "version_no", "submitted_at")
+    keys = ("assignment_id", "round", "title", "track", "version_no", "submitted_at", "can_review")
     return [dict(zip(keys, r)) for r in rows]
 
 
@@ -88,7 +88,19 @@ def save_review(assignment_id: int, body: Review, person_id: int = Depends(curre
     A late review is accepted; it is only flagged (BR-21)."""
     try:
         with reviewer_conn(person_id) as conn:
+            conn.execute(
+                "SELECT core.fn_t3_lock_review(%s)",
+                (assignment_id,)
+            )
+
             paper = my_paper(conn, assignment_id)
+
+            if not paper["can_review"]:
+                raise HTTPException(
+                    409,
+                    "Bu değerlendirme turu aktif değil."
+                )
+
             needed = {r[0] for r in conn.execute(
                 "SELECT criterion_id FROM core.criterion WHERE conference_id = %s",
                 (paper["conference_id"],))}
@@ -109,3 +121,41 @@ def save_review(assignment_id: int, body: Review, person_id: int = Depends(curre
         raise HTTPException(409, MESSAGES.get(e.diag.constraint_name,
                                               e.diag.message_primary)) from e
     return {"saved": True}
+
+from fastapi.responses import FileResponse
+from . import files
+
+
+@router.get("/reviews/{assignment_id}/file")
+def review_pdf(
+    assignment_id: int,
+    person_id: int = Depends(current_person)
+):
+    with reviewer_conn(person_id) as conn:
+        paper = my_paper(conn, assignment_id)
+
+        row = conn.execute(
+            "SELECT core.fn_t3_review_file(%s)",
+            (assignment_id,)
+        ).fetchone()
+
+    if not row or not row[0]:
+        raise HTTPException(404, "Dosya bulunamadı.")
+
+    root = files.storage_dir().resolve()
+    path = (root / row[0]).resolve()
+
+    if not path.is_relative_to(root) or not path.is_file():
+        raise HTTPException(404, "Dosya bulunamadı.")
+
+    return FileResponse(
+        path,
+        media_type="application/pdf",
+        filename=(
+            f"bildiri-v{paper['version_no']}.pdf"
+        ),
+        content_disposition_type="inline",
+        headers={
+            "Cache-Control": "private, no-store"
+        }
+    )

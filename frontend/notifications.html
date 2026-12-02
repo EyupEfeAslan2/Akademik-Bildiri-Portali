@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bildirimler - Akademik Bildiri Portalı</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Bildirimlerim</h1>
+  <p class="note">
+    Konferans ve bildirilerinizle ilgili bildirimler.
+  </p>
+
+  <p id="message" role="status"></p>
+  <button id="refresh">Yenile</button>
+  <div id="notifications"></div>
+
+  <script src="app.js"></script>
+  <script>
+    requireLogin();
+
+    const list = document.getElementById("notifications");
+
+    const types = {
+      DECISION: "Bildiriniz hakkında karar kaydedildi.",
+      INVITATION: "Konferans daveti aldınız.",
+      REVIEW_ASSIGNED: "Yeni hakemlik göreviniz var."
+    };
+
+    async function load() {
+      const data = await api("/me/notifications?limit=100");
+
+      if (!data.length) {
+        list.replaceChildren(
+          element("p", "Henüz bildiriminiz yok.")
+        );
+        return;
+      }
+
+      const ul = element("ul");
+      ul.className = "papers";
+
+      for (const n of data) {
+        const item = element(
+          "li",
+          element("h2", types[n.type] || n.type),
+          element("p", `${n.entity_type} #${n.entity_id}`),
+          element("p",
+            new Date(n.created_at).toLocaleString("tr-TR"))
+        );
+
+        if (n.type === "DECISION") {
+          const link = element("a", "Bildirilerime git");
+          link.href = "mine.html";
+          item.append(link);
+        }
+
+        ul.append(item);
+      }
+
+      list.replaceChildren(ul);
+    }
+
+    function refresh() {
+      load()
+        .then(() => show(""))
+        .catch(err => show(err.message, true));
+    }
+
+    document.getElementById("refresh").onclick = refresh;
+    refresh();
+  </script>
+</main>
+</body>
+</html>
