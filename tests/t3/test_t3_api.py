@@ -243,21 +243,25 @@ def test_review_lifecycle_across_revision(
             (sid,)
         )
 
-        # Assign the same reviewer to round 2.
-        aid2 = c.execute(
-            """
-            SELECT core.fn_t2_assign_reviewer(
-                %s, %s, %s, 2
-            )
-            """,
-            (sid, reviewer, chair)
-        ).fetchone()[0]
-
     response = client.post(
         f"/submissions/{sid}/start-review",
         headers=login(chair)
     )
     assert response.status_code == 200, response.text
+
+    with psycopg.connect(db_url) as c:
+        aid2 = c.execute(
+            """
+            SELECT assignment_id
+            FROM core.review_assignment
+            WHERE submission_id = %s
+              AND reviewer_id = %s
+              AND round = 2
+            """,
+            (sid, reviewer)
+        ).fetchone()[0]
+
+    assert aid2 != aid1
 
     url2 = f"/reviews/{aid2}"
 

@@ -247,3 +247,105 @@ def test_only_a_chair_starts_a_review(w):
     with w.refused("br22_chair_only"):
         w.start_review(w.person("Stranger"), sid)
     assert w.status_of(sid) == "SUBMITTED"
+
+
+def test_revision_preserves_original_reviewers(w):
+    sid = under_review(w, reviews=3, k=3)
+
+    first = w.run(
+        """
+        SELECT reviewer_id
+        FROM core.review_assignment
+        WHERE submission_id = %s AND round = 1
+        ORDER BY reviewer_id
+        """,
+        sid
+    )
+
+    w.decide(w.chair, sid, "REVISION_REQUESTED")
+    w.status(sid, "REVISED")
+    w.start_review(w.chair, sid)
+
+    second = w.run(
+        """
+        SELECT reviewer_id
+        FROM core.review_assignment
+        WHERE submission_id = %s AND round = 2
+        ORDER BY reviewer_id
+        """,
+        sid
+    )
+
+    assert first == second
+    assert len(second) == 3
+
+    for (reviewer,) in second:
+        assert w.one(
+            "SELECT core.fn_t2_reviewer_load(%s, %s)",
+            w.conf, reviewer
+        ) == 1
+
+
+def test_repeated_review_start_is_idempotent(w):
+    sid = under_review(w, reviews=3, k=3)
+
+    w.decide(w.chair, sid, "REVISION_REQUESTED")
+    w.status(sid, "REVISED")
+
+    w.start_review(w.chair, sid)
+    w.start_review(w.chair, sid)
+
+    assert w.count(
+        """
+        SELECT count(*)
+        FROM core.review_assignment
+        WHERE submission_id = %s AND round = 2
+        """,
+        sid
+    ) == 3
+
+    assert audit(w, sid, "REVIEW_STARTED") == 1
+
+
+def test_revision_assignment_conflict_rolls_back(w):
+    sid = under_review(w, reviews=3, k=3)
+
+    w.decide(w.chair, sid, "REVISION_REQUESTED")
+    w.status(sid, "REVISED")
+
+    reviewer = w.one(
+        """
+        SELECT reviewer_id
+        FROM core.review_assignment
+        WHERE submission_id = %s AND round = 1
+        ORDER BY assignment_id DESC
+        LIMIT 1
+        """,
+        sid
+    )
+
+    w.conn.execute(
+        """
+        INSERT INTO core.declared_conflict (
+            person_a, person_b, reason
+        )
+        VALUES (%s, %s, 'Newly declared conflict')
+        """,
+        (reviewer, w.authors[0])
+    )
+
+    with w.refused("br14_revision_conflict"):
+        w.start_review(w.chair, sid)
+
+    assert w.status_of(sid) == "REVISED"
+
+    assert w.count(
+        """
+        SELECT count(*)
+        FROM core.review_assignment
+        WHERE submission_id = %s AND round = 2
+        """,
+        sid
+    ) == 0
+
+    assert audit(w, sid, "REVIEW_STARTED") == 0

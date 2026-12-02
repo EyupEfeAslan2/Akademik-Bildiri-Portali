@@ -86,6 +86,44 @@ class World:
 
     def reviews(self, sid, count, round_no=1):
         """`count` completed reviews of submission `sid` in round `round_no`."""
+        if round_no == 2:
+            assignments = self.run(
+                """
+                SELECT assignment_id
+                FROM core.review_assignment
+                WHERE submission_id = %s
+                  AND round = 2
+                  AND status <> 'CANCELLED'
+                ORDER BY assignment_id
+                """,
+                sid
+            )
+
+            assert len(assignments) >= count
+
+            version = self.one(
+                """
+                SELECT max(version_no)
+                FROM core.submission_version
+                WHERE submission_id = %s
+                """,
+                sid
+            )
+
+            for (assignment,) in assignments[:count]:
+                self.conn.execute(
+                    """
+                    INSERT INTO core.review (
+                        assignment_id, version_no,
+                        recommendation, confidence
+                    )
+                    VALUES (%s, %s, 1, 4)
+                    """,
+                    (assignment, version)
+                )
+
+            return
+
         for _ in range(count):
             reviewer = self.person("Reviewer")
             self.conn.execute(
