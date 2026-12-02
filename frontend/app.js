@@ -74,6 +74,31 @@ function element(tag, ...children) {
   const top = element("header", bar);
   top.className = "top";
   document.body.prepend(top);
+
+  if (token()) {
+    api("/t2/me/roles").then(data => {
+      const roles = new Set(data.roles);
+
+      bar.querySelectorAll("nav a").forEach(item => {
+        const href = item.getAttribute("href");
+
+        if (href === "decisions.html") {
+          item.hidden = !roles.has("CHAIR");
+        }
+
+        if (href === "reviews.html") {
+          item.hidden = !roles.has("REVIEWER");
+        }
+
+        if (href === "t2.html" && !roles.has("CHAIR")) {
+          item.textContent = "Konferans oluştur";
+        }
+      });
+    }).catch(() => {
+      // Navigation is not an authorization boundary.
+      // Existing API permission checks remain active.
+    });
+  }
 })();
 
 // the browser's own file button is in the browser's language, so we draw our own;

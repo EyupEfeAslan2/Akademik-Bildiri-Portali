@@ -345,3 +345,5 @@ pre {
     padding: 16px;
   }
 }
+
+.top nav a[hidden] { display: none !important; }

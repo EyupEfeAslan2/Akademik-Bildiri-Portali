@@ -346,18 +346,18 @@
 
 
             <div>
-                <label for="conferenceId">Konferans ID</label>
-                <input id="conferenceId" type="number" min="1">
+                <label for="conferenceId">Konferans</label>
+                <select id="conferenceId"><option value="">Seçiniz</option></select>
             </div>
 
             <div>
-                <label for="submissionId">Bildiri ID</label>
-                <input id="submissionId" type="number" min="1">
+                <label for="submissionId">Bildiri</label>
+                <select id="submissionId"><option value="">Seçiniz</option></select>
             </div>
 
             <div>
-                <label for="trackId">İzlek ID</label>
-                <input id="trackId" type="number" min="1">
+                <label for="trackId">İzlek</label>
+                <select id="trackId"><option value="">Seçiniz</option></select>
             </div>
         </div>
     </div>
@@ -451,25 +451,12 @@
             <button type="submit">Davet Oluştur</button>
         </form>
 
-        <form class="card" data-action="respondInvitation">
-            <h3>Daveti Yanıtla</h3>
-
-            <p class="muted">
-                Daveti yanıtlamak için davet edilen hesapla giriş yapın.
-            </p>
-
-            <label>Davet belirteci</label>
-            <input name="token" type="password"
-                   autocomplete="off" required>
-
-            <label>Yanıt</label>
-            <select name="accept">
-                <option value="true">Kabul et</option>
-                <option value="false">Reddet</option>
-            </select>
-
-            <button type="submit">Yanıtı Kaydet</button>
-        </form>
+        <div class="card">
+            <h3>Davet ve Hesap Aktivasyonu</h3>
+            <p>Davet kabulü ve yeni hesap aktivasyonu
+               Davetler sayfasından yapılır.</p>
+            <a href="invitations.html">Davetler sayfasına git</a>
+        </div>
 
     </section>
 
@@ -506,9 +493,13 @@
         <form class="card" data-action="assignReviewer">
             <h3>Hakem Ata</h3>
 
-            <label>Hakem ID</label>
-            <input name="reviewer_id"
-                   type="number" min="1" required>
+            <label>Uygun hakem</label>
+            <select name="reviewer_id" required>
+                <option value="">Önce bildiri seçin</option>
+            </select>
+            <p class="muted">
+                Hakemler konu uyumu ve iş yüküne göre listelenir.
+            </p>
 
             <label>Tur</label>
             <select name="round">
@@ -677,7 +668,7 @@
 
         if (!Number.isSafeInteger(value) || value <= 0) {
             throw new Error(
-                `${id} alanına geçerli bir ID girin.`
+                `${({conferenceId: "Konferans", submissionId: "Bildiri", trackId: "İzlek"})[id]} seçiniz.`
             );
         }
 
@@ -803,10 +794,151 @@
     });
 
 
-    // All 19 backend endpoint operations
+
+    const assignForm = document.querySelector(
+        'form[data-action="assignReviewer"]'
+    );
+
+    const eligibleForm = document.querySelector(
+        'form[data-action="eligibleReviewers"]'
+    );
+
+    const reviewerSelect = assignForm.elements.reviewer_id;
+
+    function fillOptions(select, rows, key, label, placeholder,
+                         preferred = "", autoSingle = false) {
+        select.replaceChildren(new Option(placeholder, ""));
+
+        rows.forEach(row => {
+            select.add(new Option(label(row), String(row[key])));
+        });
+
+        if (rows.some(row => String(row[key]) === String(preferred))) {
+            select.value = String(preferred);
+        } else if (autoSingle && rows.length === 1) {
+            select.value = String(rows[0][key]);
+        }
+    }
+
+    function clearReviewerOptions() {
+        reviewerSelect.replaceChildren(
+            new Option("Hakem seçiniz", "")
+        );
+    }
+
+    function resetRound() {
+        assignForm.elements.round.value = "1";
+        eligibleForm.elements.round.value = "1";
+    }
+
+    function clearContext() {
+        $("trackId").replaceChildren(
+            new Option("İzlek seçiniz", "")
+        );
+        $("submissionId").replaceChildren(
+            new Option("Bildiri seçiniz", "")
+        );
+        clearReviewerOptions();
+        resetRound();
+    }
+
+    async function loadCandidates() {
+        clearReviewerOptions();
+
+        if (!$("submissionId").value) return [];
+
+        const round = assignForm.elements.round.value;
+
+        const rows = await api(
+            `${submission()}/eligible-reviewers?round=${round}`
+        );
+
+        fillOptions(
+            reviewerSelect,
+            rows,
+            "reviewer_id",
+            r => `${r.full_name} — Yük: ${r.current_load}/${r.max_load}`,
+            rows.length ? "Hakem seçiniz" : "Uygun hakem bulunamadı"
+        );
+
+        return rows;
+    }
+
+    async function loadPaper() {
+        clearReviewerOptions();
+
+        if (!$("submissionId").value) return [];
+
+        const [assignments] = await Promise.all([
+            api(`${submission()}/assignments`),
+            loadCandidates()
+        ]);
+
+        return assignments;
+    }
+
+    async function loadContext() {
+        clearContext();
+
+        if (!$("conferenceId").value) return [];
+
+        const [details, papers] = await Promise.all([
+            api(conference()),
+            api(`${conference()}/submissions`)
+        ]);
+
+        fillOptions(
+            $("trackId"),
+            details.tracks,
+            "track_id",
+            t => t.name,
+            "İzlek seçiniz",
+            "",
+            true
+        );
+
+        fillOptions(
+            $("submissionId"),
+            papers,
+            "submission_id",
+            p => `#${p.submission_id} — ${p.title} · ${p.track_name} · ${p.status}`,
+            papers.length ? "Bildiri seçiniz" : "Henüz bildiri yok",
+            "",
+            true
+        );
+
+        if ($("submissionId").value) {
+            await loadPaper();
+        }
+
+        return papers;
+    }
+
+    async function loadConferences(preferred = $("conferenceId").value) {
+        const rows = await api("/conferences");
+
+        fillOptions(
+            $("conferenceId"),
+            rows,
+            "conference_id",
+            c => `${c.name} (${c.year})`,
+            rows.length ? "Konferans seçiniz" : "Yönetilen konferans yok",
+            preferred,
+            true
+        );
+
+        await loadContext();
+
+        return rows;
+    }
+
+    // Backend endpoint operations
     const actions = {
-        listConferences: () =>
-            api("/conferences"),
+        listConferences: () => loadConferences(),
+
+        loadContext: () => loadContext(),
+
+        loadPaper: () => loadPaper(),
 
         conferenceDetails: () =>
             api(conference()),
@@ -828,7 +960,6 @@
                 }))
             });
 
-            $("conferenceId").value = result.conference_id;
             return result;
         },
 
@@ -862,12 +993,7 @@
         listAssignments: () =>
             api(`${submission()}/assignments`),
 
-        eligibleReviewers: f =>
-            api(
-                `${submission()}/eligible-reviewers?round=${
-                    Number(f.get("round"))
-                }`
-            ),
+        eligibleReviewers: () => loadCandidates(),
 
         assignReviewer: f =>
             api(`${submission()}/assignments`, "POST", {
@@ -940,7 +1066,7 @@
         output.replaceChildren();
 
         const buttons =
-            document.querySelectorAll("button");
+            document.querySelectorAll("button, select");
 
         buttons.forEach(b => b.disabled = true);
 
@@ -951,6 +1077,32 @@
 
             message.textContent = "İşlem başarılı.";
             message.className = "success";
+
+            try {
+                if (action === "createConference") {
+                    await loadConferences(result.conference_id);
+                    void refreshRoleMenu();
+
+                    document.querySelectorAll("main section")
+                        .forEach(s => s.hidden = s.id !== "policies");
+
+                    document.querySelectorAll("[data-tab]")
+                        .forEach(b => b.classList.toggle(
+                            "active", b.dataset.tab === "policies"
+                        ));
+
+                    message.textContent =
+                        "Konferans oluşturuldu. İzlek seçip gönderim son tarihini belirleyin.";
+                }
+
+                if (action === "assignReviewer") {
+                    render(await loadPaper());
+                }
+            } catch (refreshError) {
+                message.textContent =
+                    "İşlem tamamlandı, ancak liste yenilenemedi: "
+                    + refreshError.message;
+            }
 
         } catch (error) {
             message.textContent = error.message;
@@ -986,10 +1138,66 @@
             });
         });
 
+
+    $("conferenceId").addEventListener("change", () => {
+        execute("loadContext");
+    });
+
+    $("submissionId").addEventListener("change", () => {
+        resetRound();
+        execute("loadPaper");
+    });
+
+    [assignForm, eligibleForm].forEach(form => {
+        form.elements.round.addEventListener("change", event => {
+            assignForm.elements.round.value = event.target.value;
+            eligibleForm.elements.round.value = event.target.value;
+
+            if ($("submissionId").value) {
+                execute("eligibleReviewers");
+            }
+        });
+    });
+
+    if (sessionStorage.getItem("token")) {
+        execute("listConferences");
+    }
+
 </script>
 
 
 <script>
+async function refreshRoleMenu() {
+  if (!sessionStorage.getItem("token")) return;
+
+  try {
+    const data = await api("/me/roles");
+    const roles = new Set(data.roles);
+
+    document.querySelectorAll(".top nav a").forEach(item => {
+      const href = item.getAttribute("href");
+
+      if (href === "decisions.html") {
+        item.hidden = !roles.has("CHAIR");
+      }
+
+      if (href === "reviews.html") {
+        item.hidden = !roles.has("REVIEWER");
+      }
+
+      if (href === "t2.html") {
+        item.textContent = roles.has("CHAIR")
+          ? "Konferans Yönetimi"
+          : "Konferans oluştur";
+      }
+    });
+  } catch {
+    // Backend permissions remain authoritative.
+  }
+}
+
+refreshRoleMenu();
+
 document.getElementById("t2Logout").onclick = () => {
   sessionStorage.removeItem("token");
 };

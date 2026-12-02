@@ -508,6 +508,14 @@ def list_assignments(
                 ra.assignment_id,
                 ra.reviewer_id,
                 p.full_name AS reviewer_name,
+                e.email AS reviewer_email,
+                CASE
+                    WHEN ra.status = 'CANCELLED'
+                        THEN 'CANCELLED'
+                    WHEN r.submitted_at IS NOT NULL
+                        THEN 'COMPLETED'
+                    ELSE 'PENDING'
+                END AS evaluation_status,
                 ra.round,
                 ra.status,
                 ra.is_additional,
@@ -516,6 +524,11 @@ def list_assignments(
             FROM core.review_assignment AS ra
             JOIN core.person AS p
                 ON p.person_id = ra.reviewer_id
+            LEFT JOIN core.person_email AS e
+                ON e.person_id = ra.reviewer_id
+               AND e.is_primary
+            LEFT JOIN core.review AS r
+                ON r.assignment_id = ra.assignment_id
             WHERE ra.submission_id = %s
             ORDER BY ra.round, ra.assignment_id
             """,
@@ -858,3 +871,24 @@ def activate_invitation(
         "token": make_token(pid),
         "invitation_status": result["invitation_status"]
     }
+
+
+# Accepted conference roles for navigation
+@router.get("/me/roles")
+def my_conference_roles(
+    actor_id: int = Depends(get_actor)
+):
+    with db_session() as conn:
+        require_person(conn, actor_id)
+
+        rows = conn.execute("""
+            SELECT DISTINCT role
+            FROM core.conference_member
+            WHERE person_id = %s
+              AND invitation_status = 'ACCEPTED'
+            ORDER BY role
+        """, (actor_id,)).fetchall()
+
+        return {
+            "roles": [row["role"] for row in rows]
+        }
