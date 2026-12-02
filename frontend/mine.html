@@ -43,7 +43,7 @@
         } else if (UPLOAD[s.status]) {
           box.append(el("span", "note", "Yeni PDF yükleme süresi doldu."));
         }
-        if (["SUBMITTED", "UNDER_REVIEW", "REVISION_REQUESTED"].includes(s.status)) {
+        if (["SUBMITTED", "UNDER_REVIEW", "REVISION_REQUESTED", "REVISED"].includes(s.status)) {
           const b = element("button", "Geri çek");
           b.onclick = async () => {
             if (confirm("Bu bildiri geri çekilsin mi? Bu işlem geri alınamaz."))
