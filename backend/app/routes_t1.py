@@ -509,7 +509,8 @@ def withdraw(submission_id: int, request: Request, person_id: int = Depends(curr
         set_context(conn, request, person_id)
         _, status = own_submission(conn, submission_id, person_id)
         # only before the final decision (Report 2.5)
-        if status not in ("SUBMITTED", "UNDER_REVIEW", "REVISION_REQUESTED", "WITHDRAWN"):
+        if status not in ("SUBMITTED", "UNDER_REVIEW", "REVISION_REQUESTED", "REVISED",
+                          "WITHDRAWN"):
             raise HTTPException(409, "Karar verilmiş bir bildiri geri çekilemez.")
         if status != "WITHDRAWN":
             conn.execute("UPDATE core.submission SET status = 'WITHDRAWN' "

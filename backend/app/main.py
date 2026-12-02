@@ -12,7 +12,7 @@ import time
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
-from . import routes_t1, routes_t2, routes_t3
+from . import routes_t1, routes_t2, routes_t3, routes_t4
 from .db import get_conn
 
 app = FastAPI(title="Academic Paper Review Portal")
@@ -39,7 +39,7 @@ def health():
 app.include_router(routes_t1.router)     # Eyup:   accounts, submission
 app.include_router(routes_t2.router)   # Kadir: conference, assignment
 app.include_router(routes_t3.router)   # Sidney: review
-# app.include_router(routes_t4.router)   # Selim:  decision
+app.include_router(routes_t4.router)   # Selim:  decision
 
 # screens (plain HTML): http://127.0.0.1:8000/ui/
 FRONTEND = pathlib.Path(__file__).resolve().parents[2] / "frontend"
