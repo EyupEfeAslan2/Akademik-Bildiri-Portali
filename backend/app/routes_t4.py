@@ -110,15 +110,42 @@ def audit_log(entity_type: str | None = None, entity_id: int | None = None,
             FROM core.audit_log l
             WHERE (%(entity_type)s::text IS NULL OR l.entity_type = %(entity_type)s)
               AND (%(entity_id)s::bigint IS NULL OR l.entity_id = %(entity_id)s)
-              AND (l.actor_id = %(me)s
-                   OR (l.entity_type = 'Submission' AND EXISTS (
-                         SELECT 1
-                         FROM core.submission s
-                         JOIN core.track t ON t.track_id = s.track_id
-                         JOIN core.conference_member m ON m.conference_id = t.conference_id
-                         WHERE s.submission_id = l.entity_id
-                           AND m.person_id = %(me)s AND m.role = 'CHAIR'
-                           AND m.invitation_status = 'ACCEPTED')))
+              AND (
+                  l.actor_id = %(me)s
+                  OR EXISTS (
+                      SELECT 1
+                      FROM core.conference_member m
+                      WHERE m.person_id = %(me)s
+                        AND m.role = 'CHAIR'
+                        AND m.invitation_status = 'ACCEPTED'
+                        AND (
+                            (
+                                l.entity_type = 'Conference'
+                                AND l.entity_id = m.conference_id
+                            )
+                            OR (
+                                l.entity_type = 'Track'
+                                AND EXISTS (
+                                    SELECT 1
+                                    FROM core.track t
+                                    WHERE t.track_id = l.entity_id
+                                      AND t.conference_id = m.conference_id
+                                )
+                            )
+                            OR (
+                                l.entity_type = 'Submission'
+                                AND EXISTS (
+                                    SELECT 1
+                                    FROM core.submission s
+                                    JOIN core.track t
+                                      ON t.track_id = s.track_id
+                                    WHERE s.submission_id = l.entity_id
+                                      AND t.conference_id = m.conference_id
+                                )
+                            )
+                        )
+                  )
+              )
             ORDER BY l.log_id DESC
             LIMIT %(limit)s
             """,

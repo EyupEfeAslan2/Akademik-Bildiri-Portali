@@ -148,9 +148,15 @@ def test_declared_conflict_is_refused_in_either_direction(w):
         w.decide(w.chair, sid, "ACCEPTED")
 
 
-@pytest.mark.parametrize("pub_year, conflict", [(2026, True), (2024, True), (2010, False)])
-def test_co_authorship_within_n_years_is_a_conflict(w, pub_year, conflict):
-    # policy n = 3 years, conference year 2027: publications from 2024 on count
+@pytest.mark.parametrize(
+    "years_ago, conflict",
+    [(0, True), (3, True), (4, False), (-1, False)]
+)
+def test_co_authorship_within_n_years_is_a_conflict(w, years_ago, conflict):
+    # Shared T2/T4 rule uses the current calendar year.
+    pub_year = w.one(
+        "SELECT EXTRACT(YEAR FROM CURRENT_DATE)::integer"
+    ) - years_ago
     sid = under_review(w, reviews=3, k=3, n=3)
     pub = w.one("INSERT INTO core.publication (title, year) VALUES ('Old paper', %s) "
                 "RETURNING publication_id", pub_year)

@@ -212,3 +212,120 @@ def test_author_can_withdraw_a_revised_paper(client, conference):
                       (status, paper["sid"]))
     r = client.post(f"/submissions/{paper['sid']}/withdraw", headers=login(paper["authors"][0]))
     assert r.status_code == 200 and r.json()["status"] == "WITHDRAWN"
+
+
+def test_t2_audit_visible_to_same_conference_chairs(
+    client, conference
+):
+    cid = conference["conference"]
+    tid = conference["track"]
+    chair = conference["chair"]
+
+    with psycopg.connect(conference["url"]) as c:
+
+        def person(name):
+            pid = c.execute(
+                """
+                INSERT INTO core.person (full_name)
+                VALUES (%s)
+                RETURNING person_id
+                """,
+                (name,)
+            ).fetchone()[0]
+
+            c.execute(
+                """
+                INSERT INTO core.person_email (
+                    person_id, email, is_primary
+                )
+                VALUES (%s, %s, TRUE)
+                """,
+                (pid, uuid.uuid4().hex + "@test.edu")
+            )
+
+            return pid
+
+        cochair = person("Second Chair")
+        other_chair = person("Other Conference Chair")
+
+        other_conf = c.execute(
+            """
+            INSERT INTO core.conference (
+                name, year, created_by
+            )
+            VALUES ('Other Conference', 2027, %s)
+            RETURNING conference_id
+            """,
+            (other_chair,)
+        ).fetchone()[0]
+
+        for conf, pid in [
+            (cid, cochair),
+            (other_conf, other_chair)
+        ]:
+            c.execute(
+                """
+                INSERT INTO core.conference_member (
+                    conference_id, person_id, role,
+                    invitation_status
+                )
+                VALUES (%s, %s, 'CHAIR', 'ACCEPTED')
+                """,
+                (conf, pid)
+            )
+
+        c.execute(
+            """
+            SELECT core.fn_t2_update_policy(
+                %s, %s, 2, 6, 3, 1
+            )
+            """,
+            (cid, chair)
+        )
+
+        c.execute(
+            """
+            SELECT core.fn_t2_set_deadline(
+                %s, 'SUBMISSION',
+                NOW() + INTERVAL '30 days',
+                %s
+            )
+            """,
+            (tid, chair)
+        )
+
+    for entity, entity_id, action in [
+        ("Conference", cid, "POLICY_CHANGED"),
+        ("Track", tid, "DEADLINE_EXTENDED")
+    ]:
+        params = {
+            "entity_type": entity,
+            "entity_id": entity_id
+        }
+
+        for actor in (chair, cochair):
+            response = client.get(
+                "/audit-log",
+                headers=login(actor),
+                params=params
+            )
+
+            assert response.status_code == 200
+
+            assert action in [
+                row["action"]
+                for row in response.json()
+            ]
+
+        for actor in (
+            other_chair,
+            conference["stranger"]
+        ):
+            response = client.get(
+                "/audit-log",
+                headers=login(actor),
+                params=params
+            )
+
+            assert response.status_code == 200
+            assert response.json() == []
