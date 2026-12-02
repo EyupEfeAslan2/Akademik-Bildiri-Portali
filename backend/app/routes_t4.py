@@ -264,3 +264,170 @@ def review_summary(
                 "rounds": rounds,
                 "criteria": criteria
             }
+
+
+# ---- Author decision history and acceptance letter -----------------------
+
+@router.get("/submissions/{submission_id}/decision-history")
+def author_decision_history(
+    submission_id: int,
+    person_id: int = Depends(current_person)
+):
+    from psycopg.rows import dict_row
+
+    with db.get_conn() as conn:
+        authorized = conn.execute("""
+            SELECT 1 FROM core.authorship
+            WHERE submission_id = %s AND person_id = %s
+        """, (submission_id, person_id)).fetchone()
+
+        if not authorized:
+            raise HTTPException(404, "Bildiri bulunamadi.")
+
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute("""
+                SELECT round, type AS decision,
+                       decided_at, justification
+                FROM core.decision
+                WHERE submission_id = %s
+                ORDER BY round
+            """, (submission_id,))
+
+            return cur.fetchall()
+
+
+@router.get("/submissions/{submission_id}/acceptance-letter")
+def acceptance_letter(
+    submission_id: int,
+    person_id: int = Depends(current_person)
+):
+    from html import escape
+    from zoneinfo import ZoneInfo
+    from fastapi.responses import HTMLResponse
+
+    with db.get_conn() as conn:
+        paper = conn.execute("""
+            SELECT s.title, s.status, c.name, c.year,
+                   t.name,
+                   (
+                       SELECT string_agg(
+                           p.full_name, ', ' ORDER BY a.author_order
+                       )
+                       FROM core.authorship a
+                       JOIN core.person p USING (person_id)
+                       WHERE a.submission_id = s.submission_id
+                   ) AS authors
+            FROM core.submission s
+            JOIN core.track t USING (track_id)
+            JOIN core.conference c USING (conference_id)
+            WHERE s.submission_id = %s
+              AND EXISTS (
+                  SELECT 1 FROM core.authorship a
+                  WHERE a.submission_id = s.submission_id
+                    AND a.person_id = %s
+              )
+        """, (submission_id, person_id)).fetchone()
+
+        if not paper:
+            raise HTTPException(404, "Bildiri bulunamadi.")
+
+        if paper[1] not in ("ACCEPTED", "CAMERA_READY"):
+            raise HTTPException(
+                409, "Bildiri henüz kabul edilmedi."
+            )
+
+        decision = conn.execute("""
+            SELECT decided_at
+            FROM core.decision
+            WHERE submission_id = %s
+              AND type = 'ACCEPTED'
+            ORDER BY round DESC
+            LIMIT 1
+        """, (submission_id,)).fetchone()
+
+        if not decision:
+            raise HTTPException(409, "Kabul kararı bulunamadı.")
+
+    title, status, conference, year, track, authors = paper
+
+    date = decision[0].astimezone(
+        ZoneInfo("Europe/Istanbul")
+    ).strftime("%d.%m.%Y")
+
+    content = f"""<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Kabul Mektubu - {submission_id}</title>
+<style>
+@page {{ size: A4; margin: 25mm; }}
+body {{
+    max-width: 700px;
+    margin: 50px auto;
+    padding: 24px;
+    color: #172b4d;
+    font-family: Arial, sans-serif;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+}}
+header {{
+    border-bottom: 3px solid #245bb0;
+    padding-bottom: 18px;
+}}
+h1 {{ font-size: 26px; }}
+h2 {{ font-size: 20px; }}
+.meta {{
+    color: #526174;
+    font-size: 14px;
+}}
+footer {{
+    margin-top: 60px;
+    border-top: 1px solid #dce3ed;
+    padding-top: 16px;
+    font-size: 12px;
+}}
+</style>
+</head>
+<body>
+<header>
+    <div>AKADEMİK BİLDİRİ PORTALI</div>
+    <h1>Bildiri Kabul Mektubu</h1>
+    <div>{escape(conference)} — {year}</div>
+</header>
+
+<p class="meta">
+    Bildiri No: {submission_id}<br>
+    Karar tarihi: {date}
+</p>
+
+<p>Sayın {escape(authors or '')},</p>
+
+<p>Aşağıda bilgileri yer alan bildiriniz, konferansın
+değerlendirme süreci sonucunda kabul edilmiştir.</p>
+
+<h2>{escape(title)}</h2>
+<p><strong>Konferans:</strong> {escape(conference)}<br>
+<strong>İzlek:</strong> {escape(track)}<br>
+<strong>Karar:</strong> Kabul</p>
+
+<p>Bilimsel katkınız için teşekkür ederiz.</p>
+
+<p>Konferans Başkanlığı</p>
+
+<footer>
+Bu belge Akademik Bildiri Portalı'ndaki kayıtlı kabul
+kararına dayanılarak otomatik oluşturulmuştur.
+Elektronik imza içermez.
+</footer>
+</body>
+</html>"""
+
+    return HTMLResponse(
+        content,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff"
+        }
+    )

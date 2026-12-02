@@ -767,3 +767,75 @@ def test_conflicted_chair_cannot_read_summary(
     )
 
     assert response.status_code == 403
+
+
+def test_author_history_and_acceptance_letter(client, conference):
+    paper = new_paper(conference)
+    sid = paper["sid"]
+    path = f"/submissions/{sid}"
+
+    for author in paper["authors"]:
+        auth = login(author)
+
+        history = client.get(
+            path + "/decision-history", headers=auth
+        )
+        assert history.status_code == 200
+        assert history.json() == []
+
+        letter = client.get(
+            path + "/acceptance-letter", headers=auth
+        )
+        assert letter.status_code == 409
+
+    decision = client.post(
+        path + "/decisions",
+        headers=login(conference["chair"]),
+        json={"type": "ACCEPTED"}
+    )
+
+    assert decision.status_code == 201, decision.text
+
+    for author in paper["authors"]:
+        auth = login(author)
+
+        history = client.get(
+            path + "/decision-history", headers=auth
+        )
+
+        assert history.status_code == 200
+        assert history.json()[0]["decision"] == "ACCEPTED"
+        assert history.json()[0]["round"] == 1
+        assert "reviewer_id" not in history.json()[0]
+
+        letter = client.get(
+            path + "/acceptance-letter", headers=auth
+        )
+
+        assert letter.status_code == 200
+        assert "Bildiri Kabul Mektubu" in letter.text
+        assert "Author A" in letter.text
+        assert "Author B" in letter.text
+        assert "no-store" in letter.headers["cache-control"]
+
+
+def test_author_documents_are_private(client, conference):
+    paper = new_paper(conference)
+    path = f"/submissions/{paper['sid']}"
+
+    for endpoint in (
+        "/decision-history",
+        "/acceptance-letter"
+    ):
+        assert client.get(path + endpoint).status_code == 401
+
+        for person in (
+            conference["stranger"],
+            conference["chair"]
+        ):
+            response = client.get(
+                path + endpoint,
+                headers=login(person)
+            )
+
+            assert response.status_code == 404
