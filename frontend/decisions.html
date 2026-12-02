@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Karar Yönetimi - Akademik Bildiri Portalı</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    [hidden] { display: none !important; }
+    .decision-panel {
+      border: 1px solid #cbd5e1;
+      padding: 20px;
+      border-radius: 10px;
+      margin: 18px 0;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 12px;
+      margin: 15px 0;
+    }
+    .metric {
+      background: #f1f5f9;
+      border-radius: 8px;
+      padding: 15px;
+    }
+    .metric strong {
+      display: block;
+      font-size: 1.5rem;
+    }
+    .distribution {
+      display: grid;
+      grid-template-columns: 100px 1fr 30px;
+      align-items: center;
+      gap: 8px;
+      margin: 8px 0;
+    }
+    .bar-track {
+      background: #e2e8f0;
+      height: 12px;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      background: #526d93;
+      height: 100%;
+    }
+    .warning {
+      padding: 12px;
+      border-left: 4px solid #d97706;
+      background: #fff7ed;
+      color: #92400e;
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      padding: 10px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Karar Yönetimi</h1>
+  <p class="note">
+    Değerlendirme sonuçlarını inceleyin.
+    Nihai karar konferans başkanına aittir.
+  </p>
+
+  <p id="message" role="status" aria-live="polite"></p>
+
+  <section class="decision-panel">
+    <label for="conference">Konferans</label>
+    <select id="conference">
+      <option value="">Konferans seçin</option>
+    </select>
+
+    <label for="submission">Bildiri</label>
+    <select id="submission" disabled>
+      <option value="">Bildiri seçin</option>
+    </select>
+
+    <button type="button" id="refresh">
+      Yenile
+    </button>
+  </section>
+
+  <section id="details" hidden>
+    <div class="decision-panel">
+      <h2 id="paperTitle"></h2>
+      <p id="paperInfo"></p>
+      <div id="metrics" class="metrics"></div>
+      <div id="warnings"></div>
+    </div>
+
+    <div class="decision-panel">
+      <h2>Hakem önerilerinin dağılımı</h2>
+      <div id="distribution"></div>
+    </div>
+
+    <div class="decision-panel">
+      <h2>Ölçüt istatistikleri</h2>
+      <div id="criteria" class="table-wrap"></div>
+    </div>
+
+    <div class="decision-panel">
+      <h2>Değerlendirme geçmişi</h2>
+      <div id="history"></div>
+    </div>
+
+    <section class="decision-panel">
+      <h2>İşlemler</h2>
+
+      <button type="button" id="start" hidden>
+        Değerlendirme turunu başlat
+      </button>
+
+      <form id="decisionForm" hidden>
+        <label for="decisionType">Karar</label>
+        <select id="decisionType" required></select>
+
+        <label for="justification">Karar gerekçesi</label>
+        <textarea id="justification"
+                  maxlength="5000" rows="5"></textarea>
+
+        <p class="note" id="reasonNote"></p>
+
+        <button id="save" class="primary">
+          Kararı kaydet
+        </button>
+      </form>
+
+      <p id="unavailable" class="note" hidden>
+        Bildiri şu anda karar aşamasında değil.
+      </p>
+    </section>
+  </section>
+
+<script src="app.js"></script>
+<script>
+  requireLogin();
+
+  const $ = id => document.getElementById(id);
+  let current = null;
+  let busy = false;
+  let generation = 0;
+
+  const labels = {
+    SUBMITTED: "Gönderildi",
+    UNDER_REVIEW: "Değerlendirmede",
+    REVISION_REQUESTED: "Revizyon istendi",
+    REVISED: "Revize edildi",
+    ACCEPTED: "Kabul edildi",
+    REJECTED: "Reddedildi",
+    CAMERA_READY: "Son sürüm teslim edildi",
+    WITHDRAWN: "Geri çekildi"
+  };
+
+  function option(value, label) {
+    const node = element("option", label);
+    node.value = value;
+    return node;
+  }
+
+  function metric(title, value) {
+    const node = element(
+      "div",
+      element("span", title),
+      element("strong", String(value ?? "—"))
+    );
+    node.className = "metric";
+    return node;
+  }
+
+  function warn(text) {
+    const p = element("p", text);
+    p.className = "warning";
+    return p;
+  }
+
+  function setBusy(value) {
+    busy = value;
+    $("conference").disabled = value;
+    $("submission").disabled = value || !$("conference").value;
+
+    for (const id of ["start", "save", "refresh"]) {
+      $(id).disabled = value;
+    }
+  }
+
+  async function loadConferences() {
+    const list = await api("/t2/conferences");
+
+    const conferences = list.filter(c =>
+      (!c.role || c.role === "CHAIR") &&
+      (!c.invitation_status ||
+       c.invitation_status === "ACCEPTED")
+    );
+
+    $("conference").replaceChildren(
+      option("", "Konferans seçin"),
+      ...conferences.map(c =>
+        option(c.conference_id, `${c.name} (${c.year})`)
+      )
+    );
+  }
+
+  async function loadSubmissions() {
+    const request = ++generation;
+    const cid = $("conference").value;
+
+    current = null;
+    $("details").hidden = true;
+    $("submission").disabled = true;
+
+    $("submission").replaceChildren(
+      option("", "Bildiri seçin")
+    );
+
+    if (!cid) return;
+
+    const list = await api(
+      `/t2/conferences/${cid}/submissions`
+    );
+
+    if (request !== generation) return;
+
+    $("submission").append(
+      ...list.map(s => option(
+        s.submission_id,
+        `#${s.submission_id} — ${s.title} — ` +
+        (labels[s.status] || s.status)
+      ))
+    );
+
+    $("submission").disabled = false;
+
+    if (!list.length) {
+      show("Bu konferansta henüz bildiri yok.");
+    }
+  }
+
+  async function loadSummary() {
+    const request = ++generation;
+    const sid = $("submission").value;
+
+    current = null;
+    $("details").hidden = true;
+
+    if (!sid) return;
+
+    const data = await api(
+      `/submissions/${sid}/review-summary`
+    );
+
+    if (request !== generation) return;
+
+    current = data;
+    render();
+  }
+
+  function render() {
+    const {paper, rounds, criteria} = current;
+
+    const missed =
+      paper.status === "REVISION_REQUESTED" &&
+      paper.revision_expired;
+
+    const reviewRound = missed
+      ? paper.current_round - 1
+      : paper.current_round;
+
+    const summary =
+      rounds.find(r => r.round === reviewRound) || {};
+
+    const completed = summary.completed_count || 0;
+    const required = paper.required_reviews;
+
+    $("paperTitle").textContent = paper.title;
+
+    $("paperInfo").textContent =
+      `Bildiri #${paper.submission_id} · ` +
+      `${labels[paper.status] || paper.status} · ` +
+      `İncelenen değerlendirme turu: ${reviewRound}`;
+
+    $("metrics").replaceChildren(
+      metric("Tamamlanan", `${completed}/${required ?? "?"}`),
+      metric("Atanan", summary.assigned_count || 0),
+      metric("Ortalama öneri", summary.average_recommendation),
+      metric("Ortalama güven", summary.average_confidence)
+    );
+
+    const warnings = [];
+
+    if (missed) {
+      warnings.push(warn(
+        "Revizyon süresi dolmuş. Nihai karar önceki " +
+        "değerlendirme turuna dayanacaktır."
+      ));
+    }
+
+    if (required != null && completed < required) {
+      warnings.push(warn(
+        "K sayısından az değerlendirme var. " +
+        "Karar için yazılı gerekçe zorunludur."
+      ));
+    }
+
+    if (summary.disagreement) {
+      warnings.push(warn(
+        "Hakem önerileri arasında yüksek görüş ayrılığı var."
+      ));
+    }
+
+    $("warnings").replaceChildren(...warnings);
+
+    const groups = [
+      ["−2 Kesin ret", "strong_reject"],
+      ["−1 Ret", "weak_reject"],
+      ["0 Kararsız", "neutral"],
+      ["+1 Kabul", "weak_accept"],
+      ["+2 Kesin kabul", "strong_accept"]
+    ];
+
+    $("distribution").replaceChildren(
+      ...groups.map(([label, key]) => {
+        const count = summary[key] || 0;
+        const fill = element("div");
+        fill.className = "bar-fill";
+        fill.style.width =
+          `${completed ? count / completed * 100 : 0}%`;
+
+        const track = element("div", fill);
+        track.className = "bar-track";
+
+        const row = element(
+          "div", element("span", label),
+          track, element("span", String(count))
+        );
+
+        row.className = "distribution";
+        return row;
+      })
+    );
+
+    const activeCriteria = criteria.filter(
+      c => c.round === reviewRound
+    );
+
+    const table = element("table");
+
+    table.append(element(
+      "thead",
+      element("tr",
+        ...["Ölçüt", "Ortalama", "Aralık", "Sapma", "Uyarı"]
+          .map(x => element("th", x))
+      )
+    ));
+
+    const body = element("tbody");
+
+    for (const c of activeCriteria) {
+      body.append(element("tr",
+        element("td", c.criterion_name),
+        element("td", String(c.average_score)),
+        element("td", `${c.lowest_score}–${c.highest_score}`),
+        element("td", String(c.standard_deviation)),
+        element("td", c.disagreement ? "Görüş ayrılığı" : "—")
+      ));
+    }
+
+    table.append(body);
+
+    $("criteria").replaceChildren(
+      activeCriteria.length
+        ? table
+        : element("p", "Henüz ölçüt puanı bulunmuyor.")
+    );
+
+    $("history").replaceChildren(
+      ...(rounds.length
+        ? rounds.map(r => element(
+            "p",
+            `Tur ${r.round}: ${r.completed_count}/` +
+            `${r.assigned_count} değerlendirme, ` +
+            `ortalama öneri: ${r.average_recommendation ?? "—"}`
+          ))
+        : [element("p", "Henüz değerlendirme yok.")])
+    );
+
+    const canStart = [
+      "SUBMITTED", "REVISED"
+    ].includes(paper.status);
+
+    const canDecide =
+      paper.status === "UNDER_REVIEW" || missed;
+
+    $("start").hidden = !canStart;
+    $("decisionForm").hidden = !canDecide;
+    $("unavailable").hidden = canStart || canDecide;
+
+    $("decisionType").replaceChildren(
+      option("ACCEPTED", "Kabul"),
+      option("REJECTED", "Ret")
+    );
+
+    if (
+      !missed &&
+      paper.current_round - 1 < paper.max_revision_rounds
+    ) {
+      $("decisionType").append(
+        option("REVISION_REQUESTED", "Revizyon talebi")
+      );
+    }
+
+    $("justification").value = "";
+    $("justification").required =
+      required != null && completed < required;
+
+    $("reasonNote").textContent =
+      $("justification").required
+        ? "Eksik değerlendirme nedeniyle gerekçe zorunlu."
+        : "Gerekçe ekleyebilirsiniz.";
+
+    $("details").hidden = false;
+  }
+
+  async function action(path, body) {
+    if (busy || !current) return;
+
+    setBusy(true);
+
+    try {
+      await api(path, {
+        method: "POST",
+        ...(body ? {json: body} : {})
+      });
+
+      await loadSummary();
+      show("İşlem başarıyla tamamlandı.");
+
+    } catch (err) {
+      show(err.message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  $("start").onclick = () => {
+    if (!current) return;
+
+    if (confirm("Değerlendirme turu başlatılsın mı?")) {
+      action(
+        `/submissions/${current.paper.submission_id}/start-review`
+      );
+    }
+  };
+
+  $("decisionForm").onsubmit = event => {
+    event.preventDefault();
+
+    if (!current || busy) return;
+
+    if (!confirm("Kararı kaydetmek istediğinize emin misiniz?")) {
+      return;
+    }
+
+    action(
+      `/submissions/${current.paper.submission_id}/decisions`,
+      {
+        type: $("decisionType").value,
+        justification: $("justification").value.trim() || null
+      }
+    );
+  };
+
+  function run(fn) {
+    show("");
+    fn().catch(err => show(err.message, true));
+  }
+
+  $("conference").onchange = () => run(loadSubmissions);
+  $("submission").onchange = () => run(loadSummary);
+
+  $("refresh").onclick = () => run(
+    $("submission").value ? loadSummary : loadSubmissions
+  );
+
+  run(loadConferences);
+</script>
+</main>
+</body>
+</html>

@@ -54,7 +54,10 @@ function element(tag, ...children) {
   const links = token()
     ? [link("mine.html", "Bildirilerim"), link("submit.html", "Bildiri gönder"),
        link("t2.html", "Konferans Yönetimi"),
-       link("reviews.html", "Hakemliklerim"), link("account.html", "Hesabım")]
+       link("reviews.html", "Hakemliklerim"),
+       link("decisions.html", "Kararlar"),
+       link("notifications.html", "Bildirimler"),
+       link("audit.html", "Denetim Kaydı"), link("account.html", "Hesabım")]
     : [link("login.html", "Giriş yap"), link("register.html", "Kayıt ol")];
   if (token()) {
     const out = link("login.html", "Çıkış");

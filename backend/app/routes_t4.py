@@ -191,14 +191,18 @@ def review_summary(
                             'REVISION_REQUESTED'
                     ) AS current_round,
 
-                    p.k AS required_reviews
+                    p.k AS required_reviews,
+                    p.max_revision_rounds,
+                    core.fn_t4_revision_expired(
+                        s.submission_id
+                    ) AS revision_expired
 
                 FROM core.submission s
                 JOIN core.track t
                     ON t.track_id = s.track_id
 
                 LEFT JOIN LATERAL (
-                    SELECT k
+                    SELECT k, max_revision_rounds
                     FROM core.conference_policy cp
                     WHERE cp.conference_id =
                         t.conference_id
