@@ -182,18 +182,130 @@
             }
         }
     </style>
+
+<link rel="stylesheet" href="style.css">
+<style>
+  body.t2-page {
+    --bg: #f3f6fa;
+    --panel: #ffffff;
+    --border: #dce3ed;
+    --accent: #245bb0;
+    --text: #172b4d;
+    --muted: #526174;
+    color-scheme: light;
+    font-family: var(--serif);
+  }
+
+  .t2-page .top {
+    padding: 0;
+    background: #172b4d;
+  }
+
+  .t2-page .layout {
+    max-width: 1600px;
+    margin: auto;
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+
+  .t2-page .layout > nav {
+    background: #ffffff;
+    border-right: 1px solid var(--rule);
+    padding: 20px 14px;
+  }
+
+  .t2-page .layout > nav button {
+    background: #f3f6fa;
+    color: #172b4d;
+    border: 1px solid var(--rule);
+  }
+
+  .t2-page .layout > nav button.active {
+    background: #245bb0;
+    color: white;
+    border-color: #245bb0;
+  }
+
+  .t2-page main {
+    max-width: none;
+    width: 100%;
+    min-width: 0;
+    padding: 24px;
+    margin: 0;
+  }
+
+  .t2-page .card {
+    background: white;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+  }
+
+  .t2-page section {
+    padding: 0;
+    border: 0;
+  }
+
+  .t2-page input,
+  .t2-page select,
+  .t2-page textarea {
+    background: white;
+  }
+
+  .t2-page button {
+    background: #245bb0;
+    color: white;
+  }
+
+  .t2-page th {
+    color: #172b4d;
+    background: #edf4ff;
+  }
+
+  .t2-page #message.error {
+    color: #b42318;
+  }
+
+  .t2-page #message.success {
+    color: #166534;
+  }
+
+  @media (max-width: 760px) {
+    .t2-page .layout {
+      grid-template-columns: 1fr;
+    }
+
+    .t2-page .layout > nav {
+      border: 0;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .t2-page main {
+      padding: 14px;
+    }
+  }
+</style>
+
 </head>
 
-<body>
+<body class="t2-page">
 
-<header>
-    <h2>Academic Paper Review Portal</h2>
-    <small>G2 — Konferans ve Hakem Atama Yönetimi</small>
-    <p>
-        <a href="index.html" style="color:#93c5fd">
-            Ana sayfaya dön
-        </a>
-    </p>
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="index.html">
+      Akademik Bildiri Portalı
+    </a>
+    <nav aria-label="Ana menü">
+      <a href="mine.html">Bildirilerim</a>
+      <a href="submit.html">Bildiri gönder</a>
+      <a href="t2.html" aria-current="page">Konferans Yönetimi</a>
+      <a href="reviews.html">Hakemliklerim</a>
+      <a href="decisions.html">Kararlar</a>
+      <a href="notifications.html">Bildirimler</a>
+      <a href="invitations.html">Davetler</a>
+      <a href="audit.html">Denetim Kaydı</a>
+      <a href="account.html">Hesabım</a>
+      <a href="login.html" id="t2Logout">Çıkış</a>
+    </nav>
+  </div>
 </header>
 
 <div class="layout">
@@ -876,5 +988,12 @@
 
 </script>
 
+
+<script>
+document.getElementById("t2Logout").onclick = () => {
+  sessionStorage.removeItem("token");
+};
+</script>
 </body>
+
 </html>
