@@ -23,7 +23,7 @@ def submission_in(w, status):
 
 
 def test_edge_table_is_populated(w):
-    assert w.count("SELECT count(*) FROM core.status_transition") == 11
+    assert w.count("SELECT count(*) FROM core.status_transition") == 13
 
 
 @pytest.mark.parametrize("start, end", [
