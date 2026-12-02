@@ -329,3 +329,322 @@ def test_t2_audit_visible_to_same_conference_chairs(
 
             assert response.status_code == 200
             assert response.json() == []
+
+
+def create_email_invitation(client, conference):
+    email = uuid.uuid4().hex + "@test.edu"
+
+    response = client.post(
+        f"/t2/conferences/{conference['conference']}"
+        "/invitations/by-email",
+        headers=login(conference["chair"]),
+        json={
+            "full_name": "Invited Academic",
+            "email": email,
+            "role": "REVIEWER"
+        }
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["account_created"] is True
+    assert response.json()["activation_required"] is True
+
+    return email, response.json()
+
+
+def activation_data(conference, email, invitation):
+    return {
+        "conference_id": conference["conference"],
+        "email": email,
+        "token": invitation["invitation_token"],
+        "password": "Example-Test-Password-123",
+        "accept": True
+    }
+
+
+def test_email_invitation_and_activation(client, conference):
+    email, invitation = create_email_invitation(
+        client, conference
+    )
+
+    data = activation_data(
+        conference, email, invitation
+    )
+
+    # Inactive accounts cannot log in.
+    response = client.post(
+        "/auth/login",
+        json={
+            "email": email,
+            "password": data["password"]
+        }
+    )
+    assert response.status_code == 401
+
+    response = client.post(
+        "/t2/invitations/activate",
+        json=data
+    )
+
+    assert response.status_code == 200, response.text
+
+    result = response.json()
+    assert result["person_id"] == invitation["person_id"]
+    assert result["invitation_status"] == "ACCEPTED"
+
+    response = client.get(
+        "/me",
+        headers={
+            "Authorization": "Bearer " + result["token"]
+        }
+    )
+
+    assert response.status_code == 200
+    assert response.json()["person_id"] == result["person_id"]
+
+    response = client.post(
+        "/auth/login",
+        json={
+            "email": email,
+            "password": data["password"]
+        }
+    )
+
+    assert response.status_code == 200
+
+    # Reusing the invitation must fail.
+    response = client.post(
+        "/t2/invitations/activate",
+        json=data
+    )
+    assert response.status_code == 400
+
+
+def test_activation_wrong_token_or_email(client, conference):
+    email, invitation = create_email_invitation(
+        client, conference
+    )
+
+    data = activation_data(conference, email, invitation)
+
+    for wrong in [
+        {"token": "invalid-token"},
+        {"email": "wrong@test.edu"},
+        {"conference_id": 999999999}
+    ]:
+        response = client.post(
+            "/t2/invitations/activate",
+            json={**data, **wrong}
+        )
+
+        assert response.status_code == 400
+
+    # Failed attempts must not activate or consume the account.
+    response = client.post(
+        "/t2/invitations/activate",
+        json=data
+    )
+    assert response.status_code == 200
+
+
+def test_expired_email_invitation(client, conference):
+    email, invitation = create_email_invitation(
+        client, conference
+    )
+
+    with psycopg.connect(conference["url"]) as c:
+        c.execute(
+            """
+            UPDATE core.conference_member
+            SET token_expires_at =
+                clock_timestamp() - INTERVAL '1 minute'
+            WHERE conference_id = %s
+              AND person_id = %s
+            """,
+            (
+                conference["conference"],
+                invitation["person_id"]
+            )
+        )
+
+    response = client.post(
+        "/t2/invitations/activate",
+        json=activation_data(conference, email, invitation)
+    )
+
+    assert response.status_code == 400
+
+    with psycopg.connect(conference["url"]) as c:
+        row = c.execute(
+            """
+            SELECT password_hash
+            FROM core.person
+            WHERE person_id = %s
+            """,
+            (invitation["person_id"],)
+        ).fetchone()
+
+        assert row[0] is None
+
+
+def test_existing_account_password_cannot_be_replaced(
+    client, conference
+):
+    email = uuid.uuid4().hex + "@test.edu"
+    password = "Original-Test-Password-123"
+
+    registered = client.post(
+        "/auth/register",
+        json={
+            "full_name": "Existing Academic",
+            "email": email,
+            "password": password
+        }
+    )
+
+    assert registered.status_code == 201
+
+    response = client.post(
+        f"/t2/conferences/{conference['conference']}"
+        "/invitations/by-email",
+        headers=login(conference["chair"]),
+        json={
+            "full_name": "Existing Academic",
+            "email": email.upper()
+        }
+    )
+
+    assert response.status_code == 201, response.text
+
+    invitation = response.json()
+
+    assert invitation["person_id"] == registered.json()["person_id"]
+    assert invitation["account_created"] is False
+    assert invitation["activation_required"] is False
+
+    response = client.post(
+        "/t2/invitations/activate",
+        json=activation_data(conference, email, invitation)
+    )
+
+    assert response.status_code == 409
+
+    # The original password and normal invitation flow remain valid.
+    logged_in = client.post(
+        "/auth/login",
+        json={"email": email, "password": password}
+    )
+
+    assert logged_in.status_code == 200
+
+    response = client.post(
+        "/t2/invitations/respond",
+        headers={
+            "Authorization": "Bearer " + logged_in.json()["token"]
+        },
+        json={
+            "conference_id": conference["conference"],
+            "token": invitation["invitation_token"],
+            "accept": True
+        }
+    )
+
+    assert response.status_code == 200
+    assert response.json()["invitation_status"] == "ACCEPTED"
+
+
+def test_non_chair_cannot_create_invited_account(
+    client, conference
+):
+    email = uuid.uuid4().hex + "@test.edu"
+
+    response = client.post(
+        f"/t2/conferences/{conference['conference']}"
+        "/invitations/by-email",
+        headers=login(conference["stranger"]),
+        json={
+            "full_name": "Unauthorized Invitation",
+            "email": email
+        }
+    )
+
+    assert response.status_code == 403
+
+    with psycopg.connect(conference["url"]) as c:
+        assert c.execute(
+            "SELECT count(*) FROM core.person_email WHERE email = %s",
+            (email,)
+        ).fetchone()[0] == 0
+
+
+def test_decline_during_activation(client, conference):
+    email, invitation = create_email_invitation(
+        client, conference
+    )
+
+    data = activation_data(conference, email, invitation)
+    data["accept"] = False
+
+    response = client.post(
+        "/t2/invitations/activate",
+        json=data
+    )
+
+    assert response.status_code == 200
+    assert response.json()["invitation_status"] == "DECLINED"
+
+
+def test_concurrent_invitation_activation(client, conference):
+    email, invitation = create_email_invitation(
+        client, conference
+    )
+
+    data = activation_data(conference, email, invitation)
+    barrier = threading.Barrier(2)
+
+    passwords = [
+        "Concurrent-Test-Password-A",
+        "Concurrent-Test-Password-B"
+    ]
+
+    def activate(password):
+        barrier.wait(timeout=10)
+
+        with TestClient(app) as local_client:
+            response = local_client.post(
+                "/t2/invitations/activate",
+                json={**data, "password": password}
+            )
+
+        return response.status_code, password
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(activate, passwords))
+
+    assert sorted(code for code, _ in results) == [200, 400]
+
+    for code, password in results:
+        response = client.post(
+            "/auth/login",
+            json={"email": email, "password": password}
+        )
+
+        assert response.status_code == (
+            200 if code == 200 else 401
+        )
+
+    with psycopg.connect(conference["url"]) as c:
+        row = c.execute(
+            """
+            SELECT invitation_status, invite_token_hash
+            FROM core.conference_member
+            WHERE conference_id = %s
+              AND person_id = %s
+            """,
+            (
+                conference["conference"],
+                invitation["person_id"]
+            )
+        ).fetchone()
+
+        assert row == ("ACCEPTED", None)

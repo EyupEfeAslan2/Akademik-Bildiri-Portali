@@ -186,3 +186,20 @@ class AssignmentCreated(T2Model):
 
 class HistoryCreated(T2Model):
     valid_from: datetime
+
+
+class EmailInvitationCreate(T2Model):
+    full_name: str = Field(min_length=1, max_length=200)
+    email: str = Field(min_length=3, max_length=254)
+    role: Literal["CHAIR", "REVIEWER"] = "REVIEWER"
+    valid_hours: int = Field(default=72, ge=1, le=720)
+
+
+class InvitationActivate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conference_id: PositiveId
+    email: str = Field(min_length=3, max_length=254)
+    token: str = Field(min_length=1, max_length=256)
+    password: str = Field(min_length=8, max_length=72)
+    accept: bool = True

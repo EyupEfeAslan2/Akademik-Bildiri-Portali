@@ -662,3 +662,199 @@ def under_reviewed(
             """,
             (conference_id, round_no)
         ).fetchall()
+
+
+# ==========================================
+# 6. EMAIL INVITATIONS AND ACCOUNT ACTIVATION
+# ==========================================
+
+from .models_t2 import EmailInvitationCreate, InvitationActivate
+from .auth import hash_password, make_token, MAX_PASSWORD_BYTES
+from .routes_t1 import clean_email
+
+
+@router.post(
+    "/conferences/{conference_id}/invitations/by-email",
+    status_code=201
+)
+def invite_by_email(
+    conference_id: int,
+    data: EmailInvitationCreate,
+    response: Response,
+    actor_id: int = Depends(get_actor)
+):
+    response.headers["Cache-Control"] = "no-store"
+    email = clean_email(data.email)
+
+    with db_session() as conn:
+
+        # Authorize and lock before creating any account.
+        require_chair(conn, conference_id, actor_id)
+
+        conn.execute(
+            "SELECT core.fn_t2_require_chair(%s, %s)",
+            (conference_id, actor_id)
+        )
+
+        person = conn.execute(
+            """
+            SELECT p.person_id, p.password_hash
+            FROM core.person p
+            JOIN core.person_email e
+              ON e.person_id = p.person_id
+            WHERE e.email = %s
+            """,
+            (email,)
+        ).fetchone()
+
+        created = person is None
+
+        if created:
+            person = conn.execute(
+                """
+                INSERT INTO core.person (full_name)
+                VALUES (%s)
+                RETURNING person_id, password_hash
+                """,
+                (data.full_name,)
+            ).fetchone()
+
+            conn.execute(
+                """
+                INSERT INTO core.person_email (
+                    email, person_id, is_primary
+                )
+                VALUES (%s, %s, TRUE)
+                """,
+                (email, person["person_id"])
+            )
+
+        pid = person["person_id"]
+
+        invitation = conn.execute(
+            """
+            SELECT core.fn_t2_invite_member(
+                %s, %s, %s, %s, %s
+            ) AS invitation_token
+            """,
+            (
+                conference_id,
+                pid,
+                actor_id,
+                data.role,
+                data.valid_hours
+            )
+        ).fetchone()
+
+        return {
+            "person_id": pid,
+            "account_created": created,
+            "activation_required":
+                person["password_hash"] is None,
+            "invitation_token":
+                invitation["invitation_token"]
+        }
+
+
+@router.post("/invitations/activate")
+def activate_invitation(
+    data: InvitationActivate,
+    response: Response
+):
+    response.headers["Cache-Control"] = "no-store"
+    email = clean_email(data.email)
+
+    if len(data.password.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        raise HTTPException(
+            422, "Parola 72 bayttan uzun olamaz."
+        )
+
+    with db_session() as conn:
+
+        # Use the same conference-first lock order
+        # as fn_t2_respond_invitation.
+        conn.execute(
+            """
+            SELECT conference_id
+            FROM core.conference
+            WHERE conference_id = %s
+            FOR UPDATE
+            """,
+            (data.conference_id,)
+        )
+
+        invitation = conn.execute(
+            """
+            SELECT cm.person_id
+            FROM core.conference_member cm
+            JOIN core.person_email e
+              ON e.person_id = cm.person_id
+            WHERE cm.conference_id = %s
+              AND e.email = %s
+              AND cm.invitation_status = 'INVITED'
+              AND cm.invite_token_hash =
+                  core.fn_t2_token_hash(%s)
+              AND cm.token_expires_at > clock_timestamp()
+            FOR UPDATE OF cm
+            """,
+            (
+                data.conference_id,
+                email,
+                data.token
+            )
+        ).fetchone()
+
+        if invitation is None:
+            raise HTTPException(
+                400, "Geçersiz veya süresi dolmuş davet."
+            )
+
+        pid = invitation["person_id"]
+
+        person = conn.execute(
+            """
+            SELECT password_hash
+            FROM core.person
+            WHERE person_id = %s
+            FOR NO KEY UPDATE
+            """,
+            (pid,)
+        ).fetchone()
+
+        if person["password_hash"] is not None:
+            raise HTTPException(
+                409,
+                "Hesabınız zaten aktif. Giriş yaparak daveti yanıtlayın."
+            )
+
+        password_hash = hash_password(data.password)
+
+        conn.execute(
+            """
+            UPDATE core.person
+            SET password_hash = %s
+            WHERE person_id = %s
+              AND password_hash IS NULL
+            """,
+            (password_hash, pid)
+        )
+
+        result = conn.execute(
+            """
+            SELECT core.fn_t2_respond_invitation(
+                %s, %s, %s, %s
+            ) AS invitation_status
+            """,
+            (
+                data.conference_id,
+                pid,
+                data.token,
+                data.accept
+            )
+        ).fetchone()
+
+    return {
+        "person_id": pid,
+        "token": make_token(pid),
+        "invitation_status": result["invitation_status"]
+    }
