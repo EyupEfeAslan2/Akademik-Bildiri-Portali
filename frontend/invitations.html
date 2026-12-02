@@ -42,9 +42,10 @@
     </p>
 
     <form id="inviteForm" autocomplete="off">
-      <label for="inviteConference">Konferans ID</label>
-      <input id="inviteConference" type="number"
-             min="1" step="1" required>
+      <label for="inviteConference">Konferans</label>
+      <select id="inviteConference" required>
+        <option value="">Konferans seçiniz</option>
+      </select>
 
       <label for="fullName">Ad soyad</label>
       <input id="fullName" maxlength="200" required>
@@ -78,6 +79,9 @@
 
       <div class="invitation-actions">
         <button type="button" id="copyToken">Kodu kopyala</button>
+        <button type="button" id="copyLink" hidden>
+          Aktivasyon bağlantısını kopyala
+        </button>
         <button type="button" id="clearToken">Kodu gizle</button>
       </div>
     </div>
@@ -136,7 +140,36 @@
   const $ = id => document.getElementById(id);
   const loggedIn = Boolean(token());
 
-  $("chairPanel").hidden = !loggedIn;
+  $("chairPanel").hidden = true;
+
+  async function loadChairConferences() {
+    if (!loggedIn) return;
+
+    try {
+      const rows = await api("/t2/conferences");
+
+      for (const c of rows) {
+        $("inviteConference").add(
+          new Option(
+            `${c.name} (${c.year})`,
+            c.conference_id
+          )
+        );
+      }
+
+      $("chairPanel").hidden = rows.length === 0;
+
+      if (rows.length === 1) {
+        $("inviteConference").value = rows[0].conference_id;
+      }
+    } catch (err) {
+      show(err.message, true);
+    }
+  }
+
+  loadChairConferences();
+
+  let activationLink = "";
   $("activationFields").hidden = loggedIn;
   $("loginHint").hidden = loggedIn;
 
@@ -186,6 +219,22 @@
 
       $("generatedToken").value = result.invitation_token;
 
+      activationLink = "";
+
+      if (result.activation_required) {
+        const url = new URL("invitations.html", location.href);
+
+        url.hash = new URLSearchParams({
+          conference: String(cid),
+          token: result.invitation_token,
+          email: $("inviteEmail").value.trim()
+        }).toString();
+
+        activationLink = url.href;
+      }
+
+      $("copyLink").hidden = !activationLink;
+
       $("inviteInfo").textContent =
         `Konferans #${cid} · Kişi #${result.person_id} · ` +
         (result.activation_required
@@ -217,7 +266,24 @@
     }
   };
 
+  $("copyLink").onclick = async () => {
+    if (!activationLink) return;
+
+    try {
+      await navigator.clipboard.writeText(activationLink);
+
+      show(
+        "Bağlantı kopyalandı. Davet edilen kişi bağlantıyı " +
+        "oturum açılmamış bir tarayıcıda kullanmalıdır."
+      );
+    } catch {
+      show("Bağlantı kopyalanamadı. Davet kodunu kullanın.", true);
+    }
+  };
+
   function clearToken() {
+    activationLink = "";
+    $("copyLink").hidden = true;
     $("generatedToken").value = "";
     $("inviteResult").hidden = true;
   }
@@ -286,6 +352,33 @@
       $("respond").disabled = false;
     }
   };
+
+  const params = new URLSearchParams(
+    location.hash.slice(1)
+  );
+
+  if (params.has("conference") && params.has("token")) {
+    $("responseConference").value = params.get("conference");
+    $("invitationToken").value = params.get("token");
+
+    if (!loggedIn) {
+      $("activationEmail").value = params.get("email") || "";
+
+      show("Yeni parolanızı belirleyerek daveti yanıtlayın.");
+    } else {
+      $("respond").disabled = true;
+
+      show(
+        "Bu bağlantı yeni hesap aktivasyonu içindir. " +
+        "Gizli tarayıcı penceresinde bağlantıyı yeniden açın.",
+        true
+      );
+    }
+
+    history.replaceState(
+      null, "", location.pathname + location.search
+    );
+  }
 
   window.addEventListener("pagehide", clearToken);
 </script>
