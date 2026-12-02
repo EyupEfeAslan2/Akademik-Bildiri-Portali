@@ -343,3 +343,101 @@ def test_review_lifecycle_across_revision(
         )
 
         assert result.rowcount == 0
+
+
+def test_reviewer_pdf_access(
+    client, world, monkeypatch, tmp_path
+):
+    from backend.app import files
+
+    monkeypatch.setattr(
+        files, "storage_dir", lambda: tmp_path
+    )
+
+    content = b"%PDF-1.4\nTest PDF content\n%%EOF"
+
+    (tmp_path / "p.pdf").write_bytes(content)
+
+    url = f"/reviews/{world['assignment']}/file"
+
+    response = client.get(
+        url,
+        headers=login(world["reviewer"])
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.content == content
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.headers["cache-control"] == "private, no-store"
+
+    # Outsiders and authors cannot use the reviewer endpoint.
+    for actor in (world["other"], world["author"]):
+        response = client.get(url, headers=login(actor))
+        assert response.status_code == 404
+
+    assert client.get(url).status_code == 401
+
+
+def test_nonexistent_review_version_refused(
+    world, db_url
+):
+    with psycopg.connect(db_url) as c:
+        with pytest.raises(
+            psycopg.errors.CheckViolation
+        ) as error:
+            with c.transaction():
+                c.execute(
+                    """
+                    INSERT INTO core.review (
+                        assignment_id,
+                        version_no,
+                        recommendation,
+                        confidence
+                    )
+                    VALUES (%s, 999, 1, 4)
+                    """,
+                    (world["assignment"],)
+                )
+
+        assert error.value.diag.constraint_name == \
+            "br28_review_version_exists"
+
+
+def test_review_version_is_immutable(
+    client, world, db_url
+):
+    aid = world["assignment"]
+
+    response = client.put(
+        f"/reviews/{aid}",
+        headers=login(world["reviewer"]),
+        json=review(world)
+    )
+
+    assert response.status_code == 200, response.text
+
+    with psycopg.connect(db_url) as c:
+        with pytest.raises(
+            psycopg.errors.CheckViolation
+        ) as error:
+            with c.transaction():
+                c.execute(
+                    """
+                    UPDATE core.review
+                    SET version_no = 2
+                    WHERE assignment_id = %s
+                    """,
+                    (aid,)
+                )
+
+        assert error.value.diag.constraint_name == \
+            "br28_review_version_immutable"
+
+        assert c.execute(
+            """
+            SELECT version_no
+            FROM core.review
+            WHERE assignment_id = %s
+            """,
+            (aid,)
+        ).fetchone()[0] == 1

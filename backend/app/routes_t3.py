@@ -121,3 +121,41 @@ def save_review(assignment_id: int, body: Review, person_id: int = Depends(curre
         raise HTTPException(409, MESSAGES.get(e.diag.constraint_name,
                                               e.diag.message_primary)) from e
     return {"saved": True}
+
+from fastapi.responses import FileResponse
+from . import files
+
+
+@router.get("/reviews/{assignment_id}/file")
+def review_pdf(
+    assignment_id: int,
+    person_id: int = Depends(current_person)
+):
+    with reviewer_conn(person_id) as conn:
+        paper = my_paper(conn, assignment_id)
+
+        row = conn.execute(
+            "SELECT core.fn_t3_review_file(%s)",
+            (assignment_id,)
+        ).fetchone()
+
+    if not row or not row[0]:
+        raise HTTPException(404, "Dosya bulunamadı.")
+
+    root = files.storage_dir().resolve()
+    path = (root / row[0]).resolve()
+
+    if not path.is_relative_to(root) or not path.is_file():
+        raise HTTPException(404, "Dosya bulunamadı.")
+
+    return FileResponse(
+        path,
+        media_type="application/pdf",
+        filename=(
+            f"bildiri-v{paper['version_no']}.pdf"
+        ),
+        content_disposition_type="inline",
+        headers={
+            "Cache-Control": "private, no-store"
+        }
+    )
