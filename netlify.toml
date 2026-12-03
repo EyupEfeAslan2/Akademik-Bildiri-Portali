@@ -1,0 +1,107 @@
+# Netlify serves the screens in frontend/; API calls are proxied to the
+# backend on Render (status 200 = rewrite, so the browser sees one origin
+# and no CORS setup is needed). When a new top-level API path is added,
+# add it to this list.
+
+[build]
+  publish = "frontend"
+
+[[redirects]]
+  from = "/auth"
+  to = "https://akademik-bildiri-portali.onrender.com/auth"
+  status = 200
+
+[[redirects]]
+  from = "/auth/*"
+  to = "https://akademik-bildiri-portali.onrender.com/auth/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/me"
+  to = "https://akademik-bildiri-portali.onrender.com/me"
+  status = 200
+
+[[redirects]]
+  from = "/me/*"
+  to = "https://akademik-bildiri-portali.onrender.com/me/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/tracks"
+  to = "https://akademik-bildiri-portali.onrender.com/tracks"
+  status = 200
+
+[[redirects]]
+  from = "/tracks/*"
+  to = "https://akademik-bildiri-portali.onrender.com/tracks/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/submissions"
+  to = "https://akademik-bildiri-portali.onrender.com/submissions"
+  status = 200
+
+[[redirects]]
+  from = "/submissions/*"
+  to = "https://akademik-bildiri-portali.onrender.com/submissions/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/reviews"
+  to = "https://akademik-bildiri-portali.onrender.com/reviews"
+  status = 200
+
+[[redirects]]
+  from = "/reviews/*"
+  to = "https://akademik-bildiri-portali.onrender.com/reviews/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/audit-log"
+  to = "https://akademik-bildiri-portali.onrender.com/audit-log"
+  status = 200
+
+[[redirects]]
+  from = "/audit-log/*"
+  to = "https://akademik-bildiri-portali.onrender.com/audit-log/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/conferences"
+  to = "https://akademik-bildiri-portali.onrender.com/conferences"
+  status = 200
+
+[[redirects]]
+  from = "/conferences/*"
+  to = "https://akademik-bildiri-portali.onrender.com/conferences/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/invitations"
+  to = "https://akademik-bildiri-portali.onrender.com/invitations"
+  status = 200
+
+[[redirects]]
+  from = "/invitations/*"
+  to = "https://akademik-bildiri-portali.onrender.com/invitations/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/t2"
+  to = "https://akademik-bildiri-portali.onrender.com/t2"
+  status = 200
+
+[[redirects]]
+  from = "/t2/*"
+  to = "https://akademik-bildiri-portali.onrender.com/t2/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/health"
+  to = "https://akademik-bildiri-portali.onrender.com/health"
+  status = 200
+
+[[redirects]]
+  from = "/health/*"
+  to = "https://akademik-bildiri-portali.onrender.com/health/:splat"
+  status = 200
