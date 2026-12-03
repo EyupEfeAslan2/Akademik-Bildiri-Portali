@@ -1,0 +1,41 @@
+# Netlify serves the screens in frontend/; API calls are proxied to the
+# backend on Render (status 200 = rewrite, so the browser sees one origin
+# and no CORS setup is needed). Add new endpoint paths here as T2-T4 grow.
+
+[build]
+  publish = "frontend"
+
+[[redirects]]
+  from = "/auth/*"
+  to = "https://akademik-bildiri-portali.onrender.com/auth/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/me"
+  to = "https://akademik-bildiri-portali.onrender.com/me"
+  status = 200
+
+[[redirects]]
+  from = "/me/*"
+  to = "https://akademik-bildiri-portali.onrender.com/me/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/tracks"
+  to = "https://akademik-bildiri-portali.onrender.com/tracks"
+  status = 200
+
+[[redirects]]
+  from = "/submissions"
+  to = "https://akademik-bildiri-portali.onrender.com/submissions"
+  status = 200
+
+[[redirects]]
+  from = "/submissions/*"
+  to = "https://akademik-bildiri-portali.onrender.com/submissions/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/health"
+  to = "https://akademik-bildiri-portali.onrender.com/health"
+  status = 200
